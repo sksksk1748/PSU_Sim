@@ -227,7 +227,14 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 .res.pass{background:rgba(61,220,132,.15);color:var(--ok)} .res.fail{background:rgba(255,77,94,.18);color:var(--bad)} .res.run{background:rgba(255,181,71,.18);color:var(--ac)}
 .tres{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#0f161e}
 .tres .mono{font-weight:600;font-size:14px}
-.tres.pass{border-color:rgba(61,220,132,.45)} .tres.fail{border-color:rgba(255,77,94,.55);background:rgba(255,77,94,.07)}
+.tres.pass{border-color:rgba(61,220,132,.45)} .tres.fail{border-color:rgba(255,77,94,.55);background:rgba(255,77,94,.07)} .tres.inv{border-color:rgba(255,181,71,.55);background:rgba(255,181,71,.07)}
+.hpbox{border:1px solid rgba(255,77,94,.45);border-radius:9px;background:#140f12;padding:10px 11px;display:flex;flex-direction:column;gap:8px}
+.hpgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px 8px}
+.hpgrid label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);min-width:0}
+.hpgrid label:nth-child(-n+2){grid-column:1/-1}
+.hpgrid select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px;font:500 12px var(--f-body);min-width:0}
+.hpchk{display:flex;gap:7px;align-items:center;font-size:12px;cursor:pointer}
+.hpchk input{accent-color:var(--bad)}
 .verdict{font:700 15px var(--f-display);letter-spacing:.08em}
 .btn.armed{background:var(--bad);border-color:var(--bad);color:#fff}
 .linkb{color:var(--ac);font:inherit;text-decoration:underline;text-underline-offset:2px}
@@ -2925,6 +2932,10 @@ const FIX_DEFS = [
     desc: '量輸入端的電壓、電流、功率、功率因數和諧波，同時用另一組通道量輸出端（接治具板的參考分流器），算出效率。PMBus 讀值精度也是拿它當標準。',
     specs: [['精度', '功率 ± 0.05% 等級'], ['通道', '輸入 1–2 組、輸出 1 組'], ['量測', 'U、I、P、PF、iTHD、各次諧波']],
     tip: '量效率時，輸入和輸出要同時取樣、同一個積分時間；分開量再相除，負載稍微飄動就會讓效率差 0.1–0.2%。' },
+  { id: 'fx_hipot', kind: 'inst', name: '耐壓測試器（Hi-Pot）', en: 'Hipot / Withstanding Voltage Tester · AC 5 kV / DC 6 kV', tests: ['SAF-01', 'SAF-02', 'SAF-10', 'SAF-11', 'SAF-12', 'SAF-03'],
+    desc: '在兩組電路之間加上高電壓（例：一次側–二次側 3000 Vac），看絕緣會不會崩潰、漏電流有沒有超過上限。可以選 AC 或 DC、設定上升時間、持續時間和跳脫電流，多數機型也能量絕緣電阻。上方的警示燈在輸出高壓時會閃。',
+    specs: [['輸出', 'AC 0–5 kV、DC 0–6 kV'], ['跳脫', '0.1–20 mA 可設'], ['安全', '高壓警示燈、互鎖、測後自動放電']],
+    tip: '耐壓前一定要：拔掉所有 AC 電源線、輸入 L / N 短接、輸出 52 V / RTN 短接。測完先等測試器放電，再拆線。DC 耐壓後 DUT 的電容還會帶電，比 AC 更要小心。' },
   { id: 'fx_acbox', kind: 'inst', name: 'AC 量測分接盒', en: 'AC Breakout Box & Line Cords', tests: ['IN-03', 'IN-04', 'IN-05', 'IN-06', 'IN-07', 'THM-07'],
     desc: '電源線從 AC 電源經過分接盒再接到 PSU。盒子裡把 L 線拉出一段，方便夾電流探棒量湧浪；功率分析儀的電壓、電流量測線也從這裡接。',
     specs: [['額定', '≥ 32 A，300 Vac'], ['量測口', 'L 線電流迴圈、U 量測端子'], ['電源線', '每路 3 × 4 mm²']],
@@ -2965,9 +2976,9 @@ function tePaFor(id, ac) {
   const pf = id === 'IN-06' || id === 'IN-07' ? (r && r.s.includes('PF') ? parseFloat(r.s.slice(3)) : 0.975) : P < 50 ? 0.42 : 0.998;
   return { V, P, pf, I: P / (V * pf) };
 }
-let teAcTex = {};
+let teAcTex = {}, teHp = null;
 // stacked instruments: put their name tags beside the stack instead of on top of the next box
-const FIX_LABEL_AT = { fx_acA: [-21.9, 0.75, -2.1], fx_acB: [-21.9, 2.3, -2.1], fx_pa: [-21.9, 3.75, -2.1] };
+const FIX_LABEL_AT = { fx_acA: [-21.9, 0.75, -2.1], fx_acB: [-21.9, 2.3, -2.1], fx_pa: [-21.9, 3.75, -2.1], fx_hipot: [-20.3, 2.2, 3.4] };
 function drawAcDisplay(g, W, H, label, st) {
   const [v, f, s, note] = st, col = s === 'off' ? '#ff5d6c' : s === 'seq' ? '#ffc46b' : '#5dff9a';
   g.fillStyle = '#05101a'; g.fillRect(0, 0, W, H);
@@ -2991,6 +3002,29 @@ function teUpdateAc() {
   paint(teAcTex.A, (g, W, H) => drawAcDisplay(g, W, H, 'AC SOURCE A · FEED A', ac[0]));
   paint(teAcTex.B, (g, W, H) => drawAcDisplay(g, W, H, 'AC SOURCE B · FEED B', ac[1]));
   paint(teAcTex.pa, (g, W, H) => drawPaDisplay(g, W, H, tePaFor(id, ac)));
+  if (!teHp || !teHp.tex) return;
+  // hi-pot wiring follows the player's HV / RETURN choice; line cords come off while a hi-pot item is up
+  const it = TE.byId[id], hp = !!(it && it.hp), c = (hp && tst.hp[id]) || {};
+  const ENDS = { pri: ['plugA', 'plugB'], L: ['plugA'], feedA: ['plugA'], feedB: ['plugB'], sec: ['sec'], pe: ['pe'] };
+  const on = { hv: hp ? ENDS[c.hv] || [] : [], ret: hp ? ENDS[c.ret] || [] : [] };
+  for (const role of ['hv', 'ret']) for (const e in teHp[role]) teHp[role][e].visible = on[role].includes(e);
+  teHp.acCords.forEach(m => { m.visible = !hp; });
+  const used = [...on.hv, ...on.ret];
+  teHp.plugs[0].visible = used.includes('plugA'); teHp.plugs[1].visible = used.includes('plugB');
+  teHp.secBar.visible = used.includes('sec');
+  const S = teS(), running = tst.run && tst.run.id === id, inv = tst.lastInv && tst.lastInv.id === id ? tst.lastInv.r : null, r = S.res[id];
+  paint(teHp.tex, (g, W, H) => {
+    g.fillStyle = '#100608'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#9fb0c2'; g.font = '600 22px "JetBrains Mono", monospace'; g.fillText('HIPOT TESTER', 18, 32);
+    const [st, col] = !hp ? ['STANDBY', '#7f93a8'] : running ? ['TESTING', '#ff5d6c'] : inv ? ['ERROR', '#ffc46b'] : r ? (r.pass ? ['PASS', '#5dff9a'] : ['FAIL', '#ff5d6c']) : hpReady(c) ? ['READY', '#5ad1ff'] : ['SET UP', '#ffc46b'];
+    g.fillStyle = col; g.fillRect(W - 170, 12, 152, 30); g.fillStyle = '#100608'; g.font = '700 20px "JetBrains Mono", monospace'; g.fillText(st, W - 160, 34);
+    g.fillStyle = hp && c.v ? '#ff8f9a' : '#55606c'; g.font = '700 58px "JetBrains Mono", monospace';
+    g.fillText(hp && c.v ? `${c.mode || '--'} ${(+c.v / 1000).toFixed(2)} kV` : '-- --- kV', 18, 108);
+    g.fillStyle = '#c6d1dc'; g.font = '600 24px "JetBrains Mono", monospace';
+    g.fillText(`TRIP ${c.trip || '--'} mA   RAMP ${c.ramp || '-'} s`, 18, 152); g.fillText(`DWELL ${c.dwell || '--'} s`, 18, 186);
+    const res = hp && (inv || r);
+    if (res) { g.fillStyle = inv ? '#ffc46b' : '#e6edf3'; g.font = '500 22px "Noto Sans TC", sans-serif'; g.fillText(res.s.slice(0, 22), 18, 228); }
+  });
 }
 const partName = id => id.startsWith('fx:') ? FIX[id.slice(3)].name : DEF[id].name;
 const teFixOf = testId => FIX_DEFS.filter(d => d.tests.includes(testId)).map(d => d.id);
@@ -3097,13 +3131,43 @@ function buildFixture() {
   B(1.5, 0.6, 2.4, 0x2b3038, -17.0, 0.3, 0.9, { r: 0.5, m: 0.3 });
   B(0.5, 0.02, 1.6, 0xe5c02b, -17.0, 0.61, 0.9);
   for (const z of [0.4, 1.4]) Cy(0.16, 0.25, 0xd8aa45, -17.0, 0.72, z, GOLD); // L-wire loops for the current probe
-  for (const z of [-0.9, -2.6]) B(0.9, 1.25, 1.2, C.black, -15.68, 2.0, z, { r: 0.5 }); // IEC plugs in the PSU inlets
-  tube([[SX + 1.27, 0.5, FZ + 0.12], [-18.2, 0.35, -0.9], [-17.75, 0.32, 0.6]], 0.09, 0x1a1b1e);
-  tube([[SX + 1.27, 2.05, FZ + 0.12], [-18.4, 1.0, -0.8], [-17.75, 0.32, 1.3]], 0.09, 0x1a1b1e);
-  tube([[-16.6, 0.32, -0.3], [-16.4, 1.2, -0.6], [-16.13, 2.0, -0.9]], 0.09, 0x1a1b1e);
-  tube([[-17.2, 0.32, -0.3], [-16.8, 1.3, -1.8], [-16.13, 2.0, -2.6]], 0.09, 0x1a1b1e);
+  // line cords and IEC plugs: hidden while a hi-pot item is selected (the DUT must be unplugged)
+  teHp = { acCords: [], hv: {}, ret: {}, plugs: [], secBar: null, beacon: null, tex: null };
+  for (const z of [-0.9, -2.6]) teHp.acCords.push(B(0.9, 1.25, 1.2, C.black, -15.68, 2.0, z, { r: 0.5 }));
+  teHp.acCords.push(tube([[SX + 1.27, 0.5, FZ + 0.12], [-18.2, 0.35, -0.9], [-17.75, 0.32, 0.6]], 0.09, 0x1a1b1e));
+  teHp.acCords.push(tube([[SX + 1.27, 2.05, FZ + 0.12], [-18.4, 1.0, -0.8], [-17.75, 0.32, 1.3]], 0.09, 0x1a1b1e));
+  teHp.acCords.push(tube([[-16.6, 0.32, -0.3], [-16.4, 1.2, -0.6], [-16.13, 2.0, -0.9]], 0.09, 0x1a1b1e));
+  teHp.acCords.push(tube([[-17.2, 0.32, -0.3], [-16.8, 1.3, -1.8], [-16.13, 2.0, -2.6]], 0.09, 0x1a1b1e));
   tube([[SX + 1.0, 3.45, FZ + 0.1], [-18.0, 1.8, -0.6], [-17.2, 0.62, 0.6]], 0.035, 0xb3262d);
   tube([[SX + 1.22, 3.45, FZ + 0.1], [-17.8, 1.7, -0.5], [-16.8, 0.62, 0.6]], 0.035, 0x1a1b1e);
+  // hi-pot tester on the bench front-left, with HV warning beacon; leads follow the chosen HV / RETURN nodes
+  part('fx_hipot');
+  const HX = -19.6, HZ = 3.4, HF = HZ + 1.2;
+  B(3.0, 1.5, 2.4, 0x3a3f47, HX, 0.75, HZ, { r: 0.5, m: 0.25 });
+  B(3.02, 0.12, 2.42, 0xe5c02b, HX, 1.44, HZ, { r: 0.6 });
+  teHp.tex = dispTex(512, 256);
+  const hs = new THREE.Mesh(BOX(1.55, 0.78, 0.03), new THREE.MeshBasicMaterial({ map: teHp.tex.tex, toneMapped: false }));
+  hs.position.set(HX - 0.55, 0.82, HF + 0.016); G.add(hs);
+  Cy(0.13, 0.12, 0x9aa6b2, HX + 0.65, 1.05, HF + 0.06, METAL, Math.PI / 2);
+  B(0.5, 0.22, 0.05, 0x2bd66a, HX + 0.65, 0.55, HF + 0.03); B(0.5, 0.22, 0.05, 0xd23b3b, HX + 1.2, 0.55, HF + 0.03);
+  Cy(0.1, 0.16, 0xd23b3b, HX + 1.1, 1.05, HF + 0.07, {}, Math.PI / 2); Cy(0.1, 0.16, C.black, HX + 1.35, 1.05, HF + 0.07, {}, Math.PI / 2);
+  Cy(0.08, 0.35, C.black, HX + 0.9, 1.67, HZ - 0.6);
+  teHp.beacon = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshBasicMaterial({ color: 0x5a1a1f }));
+  teHp.beacon.position.set(HX + 0.9, 1.95, HZ - 0.6); G.add(teHp.beacon);
+  G = teGroup; // shorting plugs and leads are drawn per setup, so they stay out of the clickable tester
+  for (const z of [-0.9, -2.6]) { const p = B(0.9, 1.25, 1.2, 0xc0392b, -15.68, 2.0, z, { r: 0.45 }); p.visible = false; teHp.plugs.push(p); }
+  teHp.secBar = B(0.25, 0.22, 2.7, C.copper, 17.6, 2.32, 0.1, COPPER); teHp.secBar.visible = false;
+  const ends = { plugA: [-16.15, 2.0, -0.9], plugB: [-16.15, 2.0, -2.6], sec: [17.6, 2.45, 0.1], pe: [-15.3, 1.0, 3.1] };
+  for (const [role, jx, col, dz] of [['hv', HX + 1.1, 0xd23b3b, 0], ['ret', HX + 1.35, 0x1a1b1e, 0.18]]) {
+    const J = [jx, 1.05, HF + 0.14];
+    for (const e in ends) {
+      const [ex, ey, ez] = ends[e];
+      const pts = e === 'sec' ? [J, [jx + 0.4, 0.3, HF + 0.6 + dz], [-15, 0.22, 5.0 + dz], [0, 0.22, 5.0 + dz], [15.5, 0.22, 4.7 + dz], [17.6, 1.5, 2.6], [17.6, 2.5, 0.7 + dz], [ex, ey, ez]]
+        : e === 'pe' ? [J, [jx + 0.5, 0.4, HF + 0.2], [-16.4, 0.6, 3.8 + dz], [ex, ey, ez]]
+        : [J, [jx + 0.5, 0.5, HF], [-17.3, 1.1, 1.4 + dz], [-16.7, 1.9, ez + 0.4], [ex, ey, ez]];
+      const m = tube(pts, 0.05, col); m.visible = false; teHp[role][e] = m;
+    }
+  }
   // pickable meshes + labels
   for (const id in fixComps) {
     const fc = fixComps[id];
@@ -3120,6 +3184,10 @@ function buildFixture() {
 }
 function updateFixHL() {
   if (mode !== 'test') { for (const id in fixComps) fixComps[id].label.visible = false; return; }
+  if (teHp && teHp.beacon) { // HV warning beacon flashes while the tester outputs high voltage
+    const hv = tst.run && TE && TE.byId[tst.run.id].hp && Math.sin(time * 14) > -0.2;
+    teHp.beacon.material.color.set(hv ? 0xff2a3a : 0x5a1a1f);
+  }
   const pulse = 0.5 + 0.5 * Math.sin(time * 5), used = tst.sel && tst.view !== 'fixall' ? teFixOf(tst.sel) : [];
   for (const id in fixComps) {
     const fc = fixComps[id], key = 'fx:' + id;
@@ -3270,12 +3338,58 @@ function wBbu(kind, tr = 7.8, H = 11.6) {
     { n: 'BBU 放電電流', lo: -5, hi: 100, c: '#5aa9ff', f: x => { const t = x * T; return drop && t >= tOff ? 85 * Math.min(1, (t - tOff) / 0.0015) : 0; } }],
     marks: [[t0 / T, dual ? '兩路斷電' : 'Feed A 斷電', '#ffb547']].concat(drop ? [[tOff / T, 'BBU 接手', '#5aa9ff']] : []) };
 }
-function wHipot(V, br) {
-  const T = 65, v = t => (br && t >= br) ? 0 : t < 5 ? V * t / 5 : t < 60 ? V : t < 62 ? V * (62 - t) / 2 : 0;
-  return { k: 'lanes', tdiv: '6.5 s/div', lanes: [
-    { n: '測試電壓（Vac）', lo: 0, hi: V * 1.2, c: '#ff4d5e', f: x => v(x * T) },
-    { n: '漏電流（mA）', lo: 0, hi: 14, c: '#ffd166', lines: [[10, '跳脫 10 mA', RED]], f: x => { const t = x * T; if (br && t >= br) return t < br + 0.6 ? 13 : 0; return 1.4 * v(t) / V + 0.03 * nz(x * 5); } }],
-    marks: br ? [[br / T, `崩潰 ${br} s`, '#ff4d5e']] : [[60 / T, '60 s 通過', '#3ddc84']] };
+// hi-pot trace: ramp → dwell → ramp down; `stop` cuts the voltage (breakdown or trip); DC shows the charging current
+function wHipot(o) {
+  const t0 = 0.6, tEnd = t0 + o.ramp + o.dwell, T = Math.max(4, tEnd + 2.5), stop = o.stop != null ? t0 + o.stop : null;
+  const v = t => (stop != null && t >= stop) ? 0 : t < t0 ? 0 : o.ramp > 0 && t < t0 + o.ramp ? o.V * (t - t0) / o.ramp : t < tEnd ? o.V : t < tEnd + 1 ? o.V * (tEnd + 1 - t) : 0;
+  const Imax = Math.max(o.trip * 1.4, o.leak * 1.4, 2);
+  const i = t => {
+    if (stop != null && t >= stop) return t < stop + 0.25 ? Imax * 0.95 : 0;
+    if (o.mode === 'DC') { const chg = t >= t0 && (o.ramp === 0 ? t < t0 + 0.08 : t < t0 + o.ramp) ? (o.ramp === 0 ? Imax : o.chg) : 0; return chg + o.leak * v(t) / o.V; }
+    return o.leak * v(t) / o.V + 0.02 * Imax * nz(t * 0.4);
+  };
+  const tdiv = T > 20 ? `${fx(T / 10, 1)} s/div` : `${fx(T / 10, 2)} s/div`;
+  return { k: 'lanes', tdiv, lanes: [
+    { n: `測試電壓（V${o.mode === 'DC' ? 'dc' : 'ac'}）`, lo: 0, hi: o.V * 1.2, c: '#ff4d5e', f: x => v(x * T) },
+    { n: '漏電流（mA）', lo: 0, hi: Imax, c: '#ffd166', lines: [[o.trip, `跳脫上限 ${o.trip} mA`, RED]], f: x => i(x * T) }],
+    marks: stop != null ? [[stop / T, o.stopTxt || '跳脫', '#ff4d5e']] : [[tEnd / T, `${o.dwell} s 通過`, '#3ddc84']] };
+}
+/* Hi-pot setups: which two nodes, the test voltage for AC / DC, the dwell, and the normal capacitive leakage (AC, mA at the AC voltage) */
+const HP_REQ = {
+  'P-S':  { name: '一次側–二次側（加強絕緣）', pair: ['pri', 'sec'], AC: 3000, DC: 4242, dwell: 60, leakAC: 2.4, cap: 2.5 },
+  'P-PE': { name: '一次側–外殼（基本絕緣）', pair: ['pri', 'pe'], AC: 1500, DC: 2121, dwell: 60, leakAC: 4.4, cap: 9.4 },
+  'S-PE': { name: '二次側–外殼（功能絕緣）', pair: ['sec', 'pe'], AC: 500, DC: 707, dwell: 60, leakAC: 0.15, cap: 1.0 },
+  'A-B':  { name: 'Feed A–Feed B（ATS 繼電器斷開）', pair: ['feedA', 'feedB'], AC: 1500, DC: 2121, dwell: 60, leakAC: 0.8, cap: 1.7 },
+  'PROD': { name: '一次側–外殼（產線 1 s，電壓 × 1.2）', pair: ['pri', 'pe'], AC: 1800, DC: 2545, dwell: 1, leakAC: 5.3, cap: 9.4 },
+};
+const HP_NODES = { pri: 'L + N 全部短接（兩路）', L: '只接 Feed A 的 L', feedA: 'Feed A 的 L + N 短接', feedB: 'Feed B 的 L + N 短接', sec: '52 V + RTN 短接', pe: '外殼 / PE' };
+const HP_OPTS = { hv: Object.keys(HP_NODES), ret: Object.keys(HP_NODES), mode: ['AC', 'DC'], v: ['500', '707', '1500', '1800', '2121', '2545', '3000', '4242', '5000'], ramp: ['0', '1', '5'], dwell: ['1', '60'], trip: ['0.5', '1', '5', '10', '20'] };
+const HP_LABEL = { hv: '高壓端 HV', ret: '回路端 RETURN', mode: '模式', v: '測試電壓 (V)', ramp: '上升時間 (s)', dwell: '持續時間 (s)', trip: '跳脫電流 (mA)' };
+function teGoodCfg(it) {
+  const q = HP_REQ[it.hp];
+  return { hv: q.pair[0], ret: q.pair[1], mode: 'AC', v: String(q.AC), ramp: q.dwell === 1 ? '1' : '5', dwell: String(q.dwell), trip: it.hp === 'PROD' ? '10' : '5', unplug: true };
+}
+const hpReady = c => c && ['hv', 'ret', 'mode', 'v', 'ramp', 'dwell', 'trip'].every(k => c[k]);
+const INV = (s, issues, plot) => ({ s, pass: false, invalid: true, issues, plot });
+// evaluate one hi-pot run: setup mistakes give an invalid run (not recorded); a correct setup measures the DUT
+function teHipot(key, D, j, c) {
+  const q = HP_REQ[key], V = +c.v, need = q[c.mode], ramp = +c.ramp, dwell = +c.dwell, trip = +c.trip, issues = [];
+  const pairOk = (c.hv === q.pair[0] && c.ret === q.pair[1]) || (c.hv === q.pair[1] && c.ret === q.pair[0]);
+  const ycapGone = D.has('ycap') && key.includes('PE') || D.has('ycap') && key === 'PROD';
+  const leak = c.mode === 'AC' ? q.leakAC * V / q.AC * (ycapGone ? 0.07 : 1) * (1 + j(0.04, 'lk')) : 0.02 + j(0.004, 'lk');
+  const base = { V, mode: c.mode, ramp, dwell, trip, leak, chg: q.cap * 1e-6 * V / Math.max(ramp, 0.08) * 1000 };
+  if (c.hv === c.ret) issues.push('高壓端和回路端接在同一點，等於沒有加壓。');
+  else if (c.hv === 'L' || c.ret === 'L') issues.push('L、N 沒有短接：電壓會跨在 X 電容和輸入整流路徑上，可能打壞輸入零件，也量不到真正的絕緣。');
+  else if (!pairOk) issues.push(`這樣接量到的不是「${q.name}」之間的絕緣。`);
+  if (V < need) issues.push(`${c.mode} ${V} V 低於要求的 ${need} V${c.mode === 'AC' ? 'ac' : 'dc'}，測試無效。${c.mode === 'DC' ? '（DC 耐壓要用 AC 值 × √2）' : ''}`);
+  if (dwell !== q.dwell) issues.push(q.dwell === 60 ? '型式測試要持續 60 s；1 s 是產線篩檢用的。' : '產線耐壓用 1 s（電壓提高 20%）：每台都打 60 s 太慢，反覆長時間施壓也會累積絕緣損傷。');
+  if (trip >= 20) issues.push('跳脫電流設 20 mA 太鬆：絕緣已經劣化也不會跳，判定沒有意義。');
+  if (issues.length) return INV('設定有誤，量測無效', issues, wHipot(base));
+  if (V > need * 1.1) return INV(`過壓 ${fx((V / need - 1) * 100, 0)}%：DUT 被打穿`, [`要求 ${need} V，你加了 ${V} V。過高的電壓會把好的絕緣也打穿，或留下看不到的損傷；這台不能再出貨。`], wHipot({ ...base, stop: 8, stopTxt: '過壓崩潰' }));
+  if (ramp === 0) return INV('瞬間加壓，假跳脫', [c.mode === 'DC' ? '上升時間 0 s：DC 耐壓一開始要對 Y 電容和繞組電容充電，瞬間的充電電流超過上限，測試器誤判跳脫（假 FAIL）。' : '上升時間 0 s：電壓瞬間加上去會有突波過衝，容性電流尖峰也可能觸發跳脫。規範要求逐步升壓。'], wHipot({ ...base, stop: 0.05, stopTxt: '一開始就跳脫' }));
+  if (leak > trip) return INV(`漏電流 ${fx(leak, 2)} mA 超過上限，假 FAIL`, [`這是 Y 電容和繞組之間電容的正常容性電流（AC 電壓下一定會有），不是絕緣崩潰。把上限設在規格值（例 5–10 mA），或改用 DC 耐壓。`], wHipot({ ...base, stop: 1.5, stopTxt: '超過上限跳脫' }));
+  const br = key === 'P-S' && D.has('xfmr') ? 41 : null;
+  return RES(br ? `${br} s 崩潰（> ${trip} mA）` : `${dwell} s 通過 · ${c.mode} ${V} V · ${fx(leak, leak < 0.1 ? 3 : 2)} mA`, !br, wHipot({ ...base, stop: br, stopTxt: `崩潰 ${br} s` }));
 }
 const meter = (v, unit, lo, hi, min, max, dec = 1) => ({ k: 'meter', v, unit, lo, hi, min, max, dec });
 const RES = (s, pass, plot, note) => ({ s, pass: !!pass, plot, note });
@@ -3452,10 +3566,10 @@ const TE_ITEMS_52 = [
   TI('COM-12', 'Output Behavior During Update', '更新期間的輸出行為', '冗餘系統中更新', '主輸出依規格關閉或維持，匯流排不受影響', ['dsp_sec', 'oring'], ['sig', 'bus'],
     () => CK('符合規格', [['更新 Secondary 時主輸出關閉，其他 PSU 接手', true], ['匯流排擾動 < 1 V', true]])),
 
-  TI('SAF-01', 'Hi-pot: Primary – Secondary', '耐壓：一次側–二次側', '加強絕緣，3000 Vac，60 s', '不崩潰（漏電流 < 10 mA）', ['xfmr', 'isolator', 'sb', 'pcb'], ['hipotP', 'hipotS'],
-    (D, j) => { const br = D.has('xfmr') ? 41 : null; return RES(br ? `${br} s 崩潰` : `60 s 通過 · ${fx(1.4 + j(0.1))} mA`, !br, wHipot(3000, br)); }),
-  TI('SAF-02', 'Hi-pot: Primary – Chassis', '耐壓：一次側–外殼', '基本絕緣，1500 Vac，60 s', '不崩潰', ['emi', 'housing'], ['hipotP', 'chassis'],
-    (D, j) => RES(`60 s 通過 · ${fx(1.1 + j(0.1))} mA`, true, wHipot(1500, null))),
+  { ...TI('SAF-01', 'Hi-pot: Primary – Secondary', '耐壓：一次側–二次側', '加強絕緣，3000 Vac 或 4242 Vdc，60 s；L / N 短接、52 V / RTN 短接', '不崩潰、不跳脫（上限例 5 mA）', ['xfmr', 'isolator', 'sb', 'pcb'], ['hipotP', 'hipotS'],
+    (D, j, c) => teHipot('P-S', D, j, c), '電壓要逐步升上去（例 5 s），持續 60 s。AC 耐壓會有 Y 電容和繞組電容的容性電流，跳脫上限不能設太小；測完要等測試器放電完成才能碰 DUT。'), hp: 'P-S' },
+  { ...TI('SAF-02', 'Hi-pot: Primary – Chassis', '耐壓：一次側–外殼', '基本絕緣，1500 Vac 或 2121 Vdc，60 s；L / N 短接', '不崩潰、不跳脫', ['emi', 'housing'], ['hipotP', 'chassis'],
+    (D, j, c) => teHipot('P-PE', D, j, c), '一次側到外殼之間有 Y 電容，AC 1500 V 下約 4–5 mA 的容性電流是正常的；上限設 1 mA 會假 FAIL。用 DC 耐壓就幾乎沒有容性電流。'), hp: 'P-PE' },
   TI('SAF-03', 'Insulation Resistance', '絕緣電阻', '500 Vdc，耐壓前後各量一次', '例：≥ 100 MΩ', ['xfmr', 'pcb'], ['hipotP', 'hipotS'],
     D => CK(OKF('> 1 GΩ', '一次側–二次側 3.2 MΩ'), [[`一次側–二次側：${D.has('xfmr') ? '3.2 MΩ' : '> 1 GΩ'}`, !D.has('xfmr')], ['一次側–外殼：> 1 GΩ', true]])),
   TI('SAF-04', 'Ground Continuity', '接地連續性', '依 IEC 62368-1 保護接地測試電流與時間', '例：≤ 0.1 Ω', ['housing', 'ac_inlet'], ['pe', 'chassis'],
@@ -3470,6 +3584,12 @@ const TE_ITEMS_52 = [
     () => CK('符合', [['隔離帶開槽：加強絕緣距離足夠', true], ['ATS 繼電器兩側以 L–L 480 V 評估：足夠', true]])),
   TI('SAF-09', 'Marking & Instructions', '標示與說明', '銘牌、雙電源警告標示', '符合標準', ['housing'], ['chassis'],
     () => CK('符合', [['銘牌額定與實測一致', true], ['雙電源警告：「拔除所有電源線才會斷電」', true]])),
+  { ...TI('SAF-10', 'Hi-pot: Secondary – Chassis', '耐壓：二次側–外殼', '功能絕緣，500 Vac 或 707 Vdc，60 s；52 V / RTN 短接', '不崩潰、不跳脫', ['connector', 'outcap', 'housing'], ['hipotS', 'chassis'],
+    (D, j, c) => teHipot('S-PE', D, j, c), '52 V 屬於 SELV，二次側到外殼只要求功能絕緣，電壓低很多。這一項常被忘記：二次側如果有零件碰到外殼，就會在這裡被抓到。'), hp: 'S-PE' },
+  { ...TI('SAF-11', 'Production Hi-pot (1 s)', '產線耐壓（1 秒）', '一次側–外殼，1800 Vac 或 2545 Vdc（型式值 × 1.2），1 s', '不崩潰、不跳脫（產線上限例 10 mA）', ['emi', 'housing'], ['hipotP', 'chassis'],
+    (D, j, c) => teHipot('PROD', D, j, c), '產線每一台都要打，所以時間縮短成 1 s、電壓提高 20% 補償。電壓高了，Y 電容的容性電流也跟著變大，跳脫上限要放寬到約 10 mA。'), hp: 'PROD' },
+  { ...TI('SAF-12', 'Hi-pot: Feed A – Feed B', '耐壓：兩路輸入之間', 'ATS 繼電器斷開，1500 Vac 或 2121 Vdc，60 s；兩路各自 L / N 短接', '不崩潰、不跳脫', ['ats', 'ac_inlet', 'pcb'], ['acA', 'acB', 'relay'],
+    (D, j, c) => teHipot('A-B', D, j, c), '雙輸入機種特有：兩路可能來自不同相的配電，繼電器斷開時兩路之間要能承受線間電壓（480 V 系統）。高壓端接 Feed A、回路端接 Feed B。'), hp: 'A-B' },
 
   TI('EMC-01', 'Conducted Emission, CE', '傳導發射', 'CISPR 32 Class A，230 / 277 Vac，多個負載', '低於限值並留餘裕（例 ≥ 3 dB）', ['emi', 'pfc_sw'], ['lisn', 'acA'],
     (D, j) => { const m = (D.has('ycap') ? -4.6 : 5.8) + j(0.3); return RES(m >= 0 ? `最小餘裕 ${fx(m)} dB` : `超標 ${fx(-m)} dB`, m >= 3, { k: 'spec', band: 'CE', margin: m, boost: D.has('ycap') ? 10 : 0, tdiv: 'QP · 150 kHz–30 MHz · dBµV' }); }),
@@ -3511,7 +3631,7 @@ let TE = null, teDownloads = null;
 // inside claude.ai the report is saved through the viewer's downloads capability; elsewhere (GitHub Pages) a plain blob link
 if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { teDownloads = d; }, () => {});
 const TE_STORE = 'psu-te-dc52-v1';
-const tst = { cur: 's1', cat: 'IN', sel: null, part: null, run: null, queue: [], diag: null, msg: null, view: 'item', S: {} };
+const tst = { cur: 's1', cat: 'IN', sel: null, part: null, run: null, queue: [], diag: null, msg: null, view: 'item', S: {}, hp: {}, lastInv: null };
 function teHash(str, seed = 2166136261) { let h = seed >>> 0; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function teRand(seed, key) { return (teHash(key, seed) % 20001) / 10000 - 1; }
 function teSample(k = tst.cur) { return TE_SAMPLES.find(s => s.k === k); }
@@ -3527,36 +3647,43 @@ const TE_HOURS = {
   'ATS-03': 2, 'ATS-10': 1.5, 'ATS-11': 30, 'EFF-01': 3, 'EFF-02': 0.5, 'EFF-03': 1.5, 'EFF-04': 6,
   'OUT-04': 1.5, 'OUT-05': 2, 'OUT-06': 0.5, 'OUT-07': 0.5, 'OUT-08': 0.5, 'OUT-10': 0.5, 'OUT-11': 3, 'OUT-12': 1.5, 'OUT-14': 0.5, 'OUT-16': 8,
   'PRT-05': 4, 'THM-01': 8, 'THM-02': 8, 'THM-04': 6, 'THM-05': 2, 'THM-06': 72, 'THM-07': 24,
-  'COM-01': 3, 'COM-02': 2, 'COM-07': 1, 'COM-08': 1, 'COM-09': 2, 'SAF-06': 8, 'SAF-07': 8, 'SAF-08': 2, 'EMC-01': 4,
+  'COM-01': 3, 'COM-02': 2, 'COM-07': 1, 'COM-08': 1, 'COM-09': 2, 'SAF-06': 8, 'SAF-07': 8, 'SAF-08': 2, 'SAF-11': 0.2, 'EMC-01': 4,
 };
 const teHours = id => TE_HOURS[id] ?? TE_HOURS_CAT[id.split('-')[0]];
 const fh = h => (h % 1 ? h.toFixed(1) : String(h));
 // the cheapest items that catch a defect on its own: the answer key for "which test should I have run?"
 function teBestTests(d, S = teS(), n = 2) {
-  return TE.items.filter(it => !teMeasure(it, new Set([d]), S).pass).sort((a, b) => teHours(a.id) - teHours(b.id)).slice(0, n);
+  return TE.items.filter(it => teFails(it, new Set([d]), S)).sort((a, b) => teHours(a.id) - teHours(b.id)).slice(0, n);
 }
 function teS(k = tst.cur) { return tst.S[k] || (tst.S[k] = teNewS(k)); }
 function teActive(S = teS()) { return new Set(S.d.filter(x => !S.fixed.includes(x))); }
-function teMeasure(it, D, S = teS()) { return it.m(D, (a, k = '') => a * teRand(S.seed, it.id + k)); }
+// hi-pot items read the tester setup: the player's (tst.hp) for a live run, or 'good' (the correct one) for analysis
+function teMeasure(it, D, S = teS(), cfg = null) {
+  const c = it.hp ? (cfg === 'good' ? teGoodCfg(it) : cfg || tst.hp[it.id] || {}) : null;
+  return it.m(D, (a, k = '') => a * teRand(S.seed, it.id + k), c);
+}
+const teFails = (it, D, S) => { const r = teMeasure(it, D, S, 'good'); return !r.pass && !r.invalid; };
 // a FAIL's causes: active defects that fail this item on their own
-function teCauses(id, S = teS()) { const it = TE.byId[id]; return [...teActive(S)].filter(d => !teMeasure(it, new Set([d]), S).pass); }
+function teCauses(id, S = teS()) { const it = TE.byId[id]; return [...teActive(S)].filter(d => teFails(it, new Set([d]), S)); }
 function teSave() {
   try {
     const o = {};
     for (const k in tst.S) { const S = tst.S[k]; o[k] = { d: S.d, seed: S.seed, ids: Object.keys(S.res), found: S.found, fixed: S.fixed, score: S.score, tries: S.tries, revealed: S.revealed, bonus: S.bonus, used: S.used, submitted: S.submitted, final: S.final || null }; }
-    localStorage.setItem(TE_STORE, JSON.stringify({ cur: tst.cur, S: o }));
+    localStorage.setItem(TE_STORE, JSON.stringify({ cur: tst.cur, S: o, hp: tst.hp }));
   } catch (e) {}
 }
 function teLoad() {
   try {
     const o = JSON.parse(localStorage.getItem(TE_STORE) || 'null'); if (!o || !o.S) return;
+    if (o.hp && typeof o.hp === 'object') for (const id in o.hp) if (TE.byId[id] && TE.byId[id].hp) tst.hp[id] = o.hp[id];
     for (const k in o.S) {
       const smp = teSample(k), s = o.S[k]; if (!smp) continue;
       const d = smp.d ? smp.d.slice() : (s.d || []).filter(x => TE_DEFECTS[x]);
       const S = { d, seed: smp.d ? teHash(k) : (s.seed >>> 0), res: {}, found: (s.found || []).filter(x => d.includes(x)), fixed: (s.fixed || []).filter(x => d.includes(x)), score: +s.score || 0, tries: s.tries || {}, revealed: !!s.revealed, bonus: !!s.bonus, used: +s.used || 0, submitted: !!s.submitted, final: s.final || null };
       tst.S[k] = S;
       const D = teActive(S);
-      for (const id of s.ids || []) { const it = TE.byId[id]; if (it) S.res[id] = teMeasure(it, D, S); }
+      // only valid hi-pot runs were ever recorded, so they are rebuilt with the correct setup
+      for (const id of s.ids || []) { const it = TE.byId[id]; if (it) S.res[id] = teMeasure(it, D, S, it.hp ? 'good' : null); }
     }
     if (teSample(o.cur)) tst.cur = o.cur;
   } catch (e) {}
@@ -3570,7 +3697,12 @@ function teInit() {
 /* ---------- TE bench: running, diagnosis, repair ---------- */
 // returns false when the time-budget challenge has no hours left for this item
 function teStartRun(id, quick) {
-  const S = teS(), smp = teSample();
+  const S = teS(), smp = teSample(), it = TE.byId[id];
+  if (it.hp) {
+    const c = tst.hp[id];
+    if (!hpReady(c)) { toast(`${id} 是耐壓測試：先在測項卡片上完成耐壓測試器的設定`); return false; }
+    if (!c.unplug) { toast('危險：DUT 還接著 AC 電源。先拔掉兩條電源線、確認不通電，再加高壓', 4500); return false; }
+  }
   if (smp.chal) {
     if (S.submitted) { toast('報告已經提交，按「重新開始這台」換一台新的挑戰樣品'); return false; }
     const h = teHours(id), left = smp.budget - S.used;
@@ -3579,12 +3711,16 @@ function teStartRun(id, quick) {
   }
   tst.run = { id, k: tst.cur, quick, t0: performance.now(), dur: quick ? 220 : 1100 + Math.random() * 400, r: teMeasure(TE.byId[id], teActive(S), S) };
   if (id === tst.sel) { tst.msg = null; tst.diag = null; renderTestInfo(); updateScopeHead(); }
+  if (it.hp) teUpdateAc();
   return true;
 }
 function teRunCat() {
   if (tst.run || tst.queue.length) return;
-  const ids = teList().map(it => it.id).filter(id => !teS().res[id]);
-  if (!ids.length) { toast('這一組都量過了；要重量單一測項，請在右邊按「重新量測」'); return; }
+  const all = teList().map(it => it.id).filter(id => !teS().res[id]);
+  // hi-pot items need a hand-made setup; leave the ones not set up yet for later
+  const ids = all.filter(id => !TE.byId[id].hp || (hpReady(tst.hp[id]) && tst.hp[id].unplug));
+  if (ids.length < all.length) toast(`略過 ${all.length - ids.length} 個還沒設定耐壓測試器的測項`);
+  if (!ids.length) { if (all.length === ids.length) toast('這一組都量過了；要重量單一測項，請在右邊按「重新量測」'); return; }
   const smp = teSample();
   if (smp.chal) { const need = ids.reduce((s, id) => s + teHours(id), 0), left = smp.budget - teS().used; if (need > left) { toast(`這一組全部要 ${fh(need)} h，只剩 ${fh(left)} h。挑時數少、最可能抓到問題的測項一項一項量`, 4500); return; } }
   tst.queue = ids;
@@ -3608,7 +3744,9 @@ function teTick(now) {
   if (!tst.run || now - tst.run.t0 < tst.run.dur) return;
   const r = tst.run; tst.run = null;
   const S = tst.S[r.k];
-  if (S) { S.res[r.id] = r.r; teSave(); teCheckDone(S); }
+  // an invalid run (wrong hi-pot setup) is shown but never recorded
+  if (r.r.invalid) tst.lastInv = { id: r.id, k: r.k, r: r.r };
+  else { if (tst.lastInv && tst.lastInv.id === r.id) tst.lastInv = null; if (S) { S.res[r.id] = r.r; teSave(); teCheckDone(S); } }
   if (tst.queue.length && r.k === tst.cur && teStartRun(tst.queue.shift(), true)) { /* next item of the group is running */ }
   else if (r.quick) {
     tst.queue = [];
@@ -3616,6 +3754,7 @@ function teTick(now) {
     toast(fails ? `量完了：${fails} 項 FAIL。點 FAIL 的測項，再找出故障零件` : '量完了：這一組全部 PASS');
   }
   if (r.id === tst.sel) { renderTestInfo(); updateScopeHead(); teUpdateAc(); }
+  else if (TE.byId[r.id].hp) teUpdateAc();
   renderPanel();
 }
 function teCheckDone(S) {
@@ -3729,7 +3868,10 @@ function testInfoHTML() {
   const it = TE.byId[tst.sel], C = TE_CATS[it.cat], S = teS(), r = S.res[it.id];
   const running = tst.run && tst.run.id === it.id && tst.run.k === tst.cur, i = TE.items.indexOf(it);
   let res = '', diag = '';
-  if (running) res = '<div class="tres"><span>量測中…看下方示波器</span><span class="verdict warn">RUN</span></div>';
+  const inv = !running && tst.lastInv && tst.lastInv.id === it.id && tst.lastInv.k === tst.cur ? tst.lastInv.r : null;
+  if (running) res = `<div class="tres"><span>${it.hp ? '高壓輸出中…不要碰 DUT' : '量測中…看下方示波器'}</span><span class="verdict warn">RUN</span></div>`;
+  else if (inv) res = `<div class="tres inv"><span class="mono">${inv.s}</span><span class="verdict warn">無效</span></div><div class="fb no"><b>這次量測沒有記錄，修正設定後再量</b>${inv.issues.join('<br>')}</div>`;
+  if (running || inv) { /* result block above */ }
   else if (r) {
     res = `<div class="tres ${r.pass ? 'pass' : 'fail'}"><span class="mono">${r.s}</span><span class="verdict ${r.pass ? 'good' : 'badc'}">${r.pass ? 'PASS' : 'FAIL'}</span></div>${r.note ? `<p class="note">${r.note}</p>` : ''}`;
     if (!r.pass) {
@@ -3748,10 +3890,28 @@ function testInfoHTML() {
       ${teFixOf(it.id).length ? `<dt>治具</dt><dd>${teFixOf(it.id).map(f => `<button class="linkb" data-fix="${f}">${FIX[f].name}</button>`).join('、')}</dd>` : ''}
       <dt>所需時間</dt><dd>約 ${fh(teHours(it.id))} 小時（含架設與熱穩定）</dd></dl>
     <div class="tipbox"><b>量測要點</b>${it.tip || C.tip}</div>
+    ${it.hp ? hpSetupHTML(it) : ''}
     <button class="btn ${r ? '' : 'primary'}" id="tRun" ${running || tst.run || S.submitted ? 'disabled' : ''}>${r ? '↻ 重新量測' : '▶ 執行測試'}${teSample().chal ? `（${fh(teHours(it.id))} h）` : ''}</button>
     ${res}${diag}
     <div class="inav"><button id="tPrev">◀ 上一項</button><span class="mono">${i + 1} / ${TE.items.length}</span><button id="tNext">下一項 ▶</button></div>`;
 }
+// the hi-pot tester's front panel, as a form on the test card: wiring, mode, voltage, ramp, dwell, trip, and the unplug check
+function hpSetupHTML(it) {
+  const c = tst.hp[it.id] || {}, ready = hpReady(c) && c.unplug;
+  const sel = k => `<label><span>${HP_LABEL[k]}</span><select data-hp="${k}"><option value="">— 選擇 —</option>${HP_OPTS[k].map(v => `<option value="${v}" ${c[k] === v ? 'selected' : ''}>${k === 'hv' || k === 'ret' ? HP_NODES[v] : v}</option>`).join('')}</select></label>`;
+  return `<div class="hpbox"><p class="chain-t">耐壓測試器設定 · ${HP_REQ[it.hp].name}</p>
+    <div class="hpgrid">${['hv', 'ret', 'mode', 'v', 'ramp', 'dwell', 'trip'].map(sel).join('')}</div>
+    <label class="hpchk"><input type="checkbox" data-hp="unplug" ${c.unplug ? 'checked' : ''}> 兩條 AC 電源線已拔除，DUT 不通電</label>
+    <p class="note">${ready ? '設定完成。按「執行測試」加高壓；設定錯了，量測會被判定無效（不記錄，挑戰模式照樣扣時數）。' : '照測試條件把每一欄設好。3D 上的紅色高壓線和黑色回路線，會跟著你選的接點移動。'}</p></div>`;
+}
+info.addEventListener('change', e => {
+  if (mode !== 'test') return;
+  const el = e.target.closest('[data-hp]'); if (!el || !tst.sel) return;
+  const c = tst.hp[tst.sel] || (tst.hp[tst.sel] = {});
+  c[el.dataset.hp] = el.type === 'checkbox' ? el.checked : el.value;
+  if (tst.lastInv && tst.lastInv.id === tst.sel) tst.lastInv = null;
+  teSave(); teUpdateAc(); renderTestInfo();
+});
 function teCsv() {
   const S = teS(), q = v => `"${String(v).replace(/"/g, '""')}"`;
   const rows = [['ID', 'Test Item', '測項', 'Condition', 'Limit', 'Measured', 'Result']];
@@ -3838,7 +3998,7 @@ function drawTest(g, w, h) {
   const it = TE && tst.sel && TE.byId[tst.sel];
   let r = null, prog = 1;
   if (it && tst.run && tst.run.id === it.id && tst.run.k === tst.cur) { r = tst.run.r; prog = clamp((performance.now() - tst.run.t0) / tst.run.dur, 0, 1); }
-  else if (it) r = teS().res[it.id];
+  else if (it) r = tst.lastInv && tst.lastInv.id === it.id && tst.lastInv.k === tst.cur ? tst.lastInv.r : teS().res[it.id];
   if (!r) { g.fillStyle = 'rgba(200,215,230,.5)'; g.textAlign = 'center'; g.fillText(it ? '按測項卡片上的「▶ 執行測試」開始量測' : '從清單選一個測項', w / 2, h / 2); g.textAlign = 'left'; return; }
   const P = r.plot;
   ({ lanes: tePlotLanes, bars: tePlotBars, curve: tePlotCurve, spec: tePlotSpec, meter: tePlotMeter, text: tePlotText })[P.k](g, w, h, P, prog);
