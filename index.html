@@ -229,6 +229,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 .tres .mono{font-weight:600;font-size:14px}
 .tres.pass{border-color:rgba(61,220,132,.45)} .tres.fail{border-color:rgba(255,77,94,.55);background:rgba(255,77,94,.07)} .tres.inv{border-color:rgba(255,181,71,.55);background:rgba(255,181,71,.07)}
 .hpbox{border:1px solid rgba(255,77,94,.45);border-radius:9px;background:#140f12;padding:10px 11px;display:flex;flex-direction:column;gap:8px}
+.hpbox.sc{border-color:rgba(47,212,181,.45);background:#0c1513}
 .hpgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px 8px}
 .hpgrid label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);min-width:0}
 .hpgrid label:nth-child(-n+2){grid-column:1/-1}
@@ -2864,8 +2865,8 @@ const TE_DEFECTS = {
   llc:   { n: 'LLC 諧振電容公差過大', parts: ['resonant'], hint: '兩相 LLC 電流不平均，通常是哪組元件的公差造成？',
            ex: 'CR2 的容值偏離約 8%，兩相 LLC 的電流分配變成約 58% / 42%，比較重的那一相損耗和溫度都偏高，滿載效率掉了 1% 以上。' },
   // fixture / measurement-setup faults: the DUT is fine, the bench is not
-  fxgnd: { n: '漣波量測接地線太長', parts: ['fx:fx_ripple'], fixture: true, hint: 'DUT 不一定有問題。先想想漣波是怎麼量的？',
-           ex: '探棒用 15 cm 的鱷魚夾接地，接地迴路像一支天線，收到 LLC 切換的高頻雜訊，量到約 900 mV 的「假漣波」。改接治具板上的漣波 BNC（0.1 µF + 10 µF，最短接地），漣波就回到正常的 170 mV 左右。' },
+  fxgnd: { n: '漣波 BNC 接地彈片斷裂', parts: ['fx:fx_ripple'], fixture: true, hint: 'DUT 不一定有問題，你的示波器設定也沒錯。訊號是從治具哪個元件進示波器的？',
+           ex: '治具漣波 BNC 的接地彈片斷了，同軸線的屏蔽只能經過一條長地線繞回 RTN。這個大接地迴路像一支天線，收到 LLC 切換的高頻雜訊，量到約 900 mV 的「假漣波」。把 BNC 的接地重新接好，漣波就回到正常的 170 mV 左右。' },
   fxsense: { n: '電壓量測線接錯位置', parts: ['fx:fx_kelvin'], fixture: true, hint: 'PSU 的電壓沒問題，問題在你量在哪裡。',
            ex: '電壓表的量測線接在負載接線柱上，沒有接 Kelvin 端子。量到的電壓包含 85 A 流過治具銅排、分流器和接點的壓降（約 0.4 V），所以 Vout 看起來偏低、負載調整率超標。' },
 };
@@ -2952,6 +2953,10 @@ const FIX_DEFS = [
     desc: '電源線從 AC 電源經過分接盒再接到 PSU。盒子裡把 L 線拉出一段，方便夾電流探棒量湧浪；功率分析儀的電壓、電流量測線也從這裡接。',
     specs: [['額定', '≥ 32 A，300 Vac'], ['量測口', 'L 線電流迴圈、U 量測端子'], ['電源線', '每路 3 × 4 mm²']],
     tip: '量湧浪電流要用夠頻寬、夠大電流的探棒（例如 150 A 峰值），而且每次量之前要先消磁、歸零，不然直流偏移會讓峰值讀錯。' },
+  { id: 'fx_scope', kind: 'inst', name: '示波器', en: 'Oscilloscope · 4 ch, 500 MHz, 8-bit', tests: ['OUT-04', 'OUT-05', 'OUT-09', 'ATS-01'],
+    desc: '漣波、動態響應、保持時間、ATS 切換這些波形都靠它量。量漣波時，CH1 用同軸線接治具的漣波 BNC：1 MΩ 輸入、AC 耦合、20 MHz 頻寬限制，倍率設 1×。螢幕會顯示目前的設定和量到的波形。',
+    specs: [['頻寬', '500 MHz（可限制在 20 MHz）'], ['ADC', '8-bit，滿刻度 8 格'], ['輸入', '1 MΩ / 50 Ω，AC / DC 耦合']],
+    tip: '示波器的「探棒倍率」只是告訴示波器要把讀值乘幾倍，不會改變實際接法。接同軸線卻設 10×，讀值就大 10 倍；接 10× 探棒卻設 1×，讀值就只剩 1/10。' },
 ];
 const FIX = Object.fromEntries(FIX_DEFS.map(d => [d.id, d]));
 // what the AC sources are set to for each test item: [voltage, frequency, state on|off|seq, note]
@@ -3007,6 +3012,34 @@ function drawPaDisplay(g, W, H, pa) {
   const rows = pa ? [['U', `${fx(pa.V, 1)} V`], ['I', `${fx(pa.I, pa.I < 1 ? 3 : 2)} A`], ['P', pa.P >= 1000 ? `${fx(pa.P / 1000, 3)} kW` : `${fx(pa.P, 1)} W`], ['λ', fx(pa.pf, 3)]] : [['U', '---'], ['I', '---'], ['P', '---'], ['λ', '---']];
   rows.forEach(([k, v], i) => { const x = 18 + (i % 2) * (W / 2), y = 86 + Math.floor(i / 2) * 62; g.fillStyle = '#5ad1ff'; g.font = '700 26px "JetBrains Mono", monospace'; g.fillText(k, x, y); g.fillStyle = '#e6edf3'; g.font = '700 38px "JetBrains Mono", monospace'; g.fillText(v, x + 34, y); });
 }
+// bench scope: OUT-04 shows the player's settings; other waveform items show their last trace, one band per channel
+function drawScopeDisplay(g, W, H, id) {
+  const it = TE.byId[id], used = tst.view !== 'hptut' && it && teFixOf(id).includes('fx_scope');
+  const running = used && tst.run && tst.run.id === id;
+  const inv = used && !running && tst.lastInv && tst.lastInv.id === id ? tst.lastInv.r : null, r = used && !running && (inv || teS().res[id]);
+  const c = it && it.sc ? tst.hp[id] || {} : null;
+  g.fillStyle = '#04090d'; g.fillRect(0, 0, W, H);
+  const top = 40, bot = H - 34, gx = 12, gw = W - 24, gh = bot - top;
+  g.strokeStyle = 'rgba(120,150,170,.22)'; g.lineWidth = 1;
+  for (let i = 0; i <= 10; i++) { g.beginPath(); g.moveTo(gx + gw * i / 10, top); g.lineTo(gx + gw * i / 10, bot); g.stroke(); }
+  for (let i = 0; i <= 8; i++) { g.beginPath(); g.moveTo(gx, top + gh * i / 8); g.lineTo(gx + gw, top + gh * i / 8); g.stroke(); }
+  g.font = '600 20px "JetBrains Mono", monospace';
+  const st = !used ? ['STOP', '#7f93a8'] : running ? ['RUN', '#5dff9a'] : inv ? ['CHECK', '#ffc46b'] : r ? ['STOP', '#e6edf3'] : c && !scReady(c) ? ['SET UP', '#ffc46b'] : ['READY', '#5ad1ff'];
+  g.fillStyle = st[1]; g.fillRect(W - 96, 7, 86, 26); g.fillStyle = '#04090d'; g.fillText(st[0], W - 90, 27);
+  g.font = '600 17px "JetBrains Mono", monospace';
+  g.fillStyle = '#ffd166';
+  g.fillText(c ? `CH1 ${c.scale ? scDiv(+c.scale) : '--'}  ${c.bw ? (c.bw === 'full' ? 'FULL' : 'BWL20M') : '--'}  ${c.coup || '--'}  ${c.term ? (c.term === '1M' ? '1MΩ' : '50Ω') : '--'}  ${c.ratio ? c.ratio + 'X' : '--'}` : 'SCOPE · 4 CH · 500 MHz', 12, 27);
+  if (!r || !r.plot || r.plot.k !== 'lanes') { g.fillStyle = '#55606c'; g.fillText(used ? (running ? 'ACQUIRING…' : 'WAITING FOR TRIGGER') : 'NO SIGNAL', gx + 12, top + gh / 2); return; }
+  const L = r.plot.lanes.slice(0, 4), cols = ['#ffd166', '#2fd4b5', '#5ad1ff', '#ff6bd6'];
+  L.forEach((ln, i) => {
+    const b0 = top + gh * i / L.length, bh = gh / L.length;
+    g.strokeStyle = L.length === 1 ? '#ffd166' : cols[i]; g.lineWidth = 2; g.beginPath();
+    for (let k = 0; k <= 400; k++) { const x = k / 400, v = clamp((ln.f(x) - ln.lo) / (ln.hi - ln.lo), 0, 1); const px = gx + gw * x, py = b0 + bh * (1 - v); k ? g.lineTo(px, py) : g.moveTo(px, py); }
+    g.stroke();
+  });
+  g.fillStyle = inv ? '#ffc46b' : '#e6edf3'; g.font = '600 20px "JetBrains Mono", monospace';
+  g.fillText(it.sc ? `Pk-Pk ${r.s.replace(/ · 無效$/, '').replace(/^讀值 /, '').replace('mVp-p', 'mV')}` : r.plot.tdiv || '', gx + 4, H - 9);
+}
 function teUpdateAc() {
   if (!teAcTex.A || !TE) return;
   const id = tst.view === 'hptut' ? 'SAF-01' : tst.sel || 'IN-01', ac = teAcFor(id); // the tutorial walks SAF-01
@@ -3014,6 +3047,7 @@ function teUpdateAc() {
   paint(teAcTex.A, (g, W, H) => drawAcDisplay(g, W, H, 'AC SOURCE A · FEED A', ac[0]));
   paint(teAcTex.B, (g, W, H) => drawAcDisplay(g, W, H, 'AC SOURCE B · FEED B', ac[1]));
   paint(teAcTex.pa, (g, W, H) => drawPaDisplay(g, W, H, tePaFor(id, ac)));
+  if (teAcTex.scope) paint(teAcTex.scope, (g, W, H) => drawScopeDisplay(g, W, H, id));
   if (!teHp || !teHp.tex) return;
   // hi-pot wiring follows the player's HV / RETURN choice (or the tutorial's progress); line cords come off while a hi-pot item is up
   const tut = tst.view === 'hptut' ? hpt : null;
@@ -3102,7 +3136,7 @@ function buildFixture() {
   part('fx_ripple');
   Cy(0.16, 0.55, C.steel, 20.6, 1.3, 3.85, METAL, Math.PI / 2); Cy(0.21, 0.1, C.steel, 20.6, 1.3, 4.05, METAL, Math.PI / 2);
   B(0.16, 0.1, 0.26, 0xc9a24a, 20.25, 1.1, 3.35); B(0.32, 0.26, 0.36, 0x23262b, 20.95, 1.18, 3.35);
-  tube([[20.6, 1.3, 4.1], [20.75, 1.0, 4.9], [21.2, 0.3, 5.6]], 0.07, 0x30343a);
+  tube([[20.6, 1.3, 4.1], [20.75, 1.0, 4.9], [22.6, 0.22, 5.5], [26.0, 0.22, 4.7], [27.5, 0.3, 3.7], [27.5, 0.4, 3.12]], 0.07, 0x30343a); // coax to scope CH1
   part('fx_short');
   B(1.0, 0.6, 0.9, C.alu, 23.2, 1.35, 2.85, METAL);
   for (let i = 0; i < 5; i++) B(0.06, 0.5, 0.9, C.alu, 22.78 + i * 0.21, 1.9, 2.85, METAL);
@@ -3126,7 +3160,7 @@ function buildFixture() {
   B(0.9, 0.36, 0.3, C.steel, 24.6, 1.23, -3.85, METAL); B(0.6, 0.2, 0.05, C.black, 24.6, 1.23, -4.01);
   // AC side: two programmable AC sources + power analyzer stacked in front of the PSU, cords through a breakout box
   const dispTex = (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; return { cv, tex }; };
-  teAcTex = { A: dispTex(512, 240), B: dispTex(512, 240), pa: dispTex(512, 220) };
+  teAcTex = { A: dispTex(512, 240), B: dispTex(512, 240), pa: dispTex(512, 220), scope: dispTex(512, 300) };
   const SX = -19.6, SZ = -3.6, FZ = SZ + 1.5; // stack centre and its front face (faces +z)
   const instrument = (id, y0, h, tex, ports) => {
     part(id);
@@ -3154,6 +3188,15 @@ function buildFixture() {
   teHp.acCords.push(tube([[-17.2, 0.32, -0.3], [-16.8, 1.3, -1.8], [-16.13, 2.0, -2.6]], 0.09, 0x1a1b1e));
   tube([[SX + 1.0, 3.45, FZ + 0.1], [-18.0, 1.8, -0.6], [-17.2, 0.62, 0.6]], 0.035, 0xb3262d);
   tube([[SX + 1.22, 3.45, FZ + 0.1], [-17.8, 1.7, -0.5], [-16.8, 0.62, 0.6]], 0.035, 0x1a1b1e);
+  // bench oscilloscope to the right of the fixture; CH1 takes the coax from the ripple BNC
+  part('fx_scope');
+  const OX = 28.8, OZ = 2.0, OF = OZ + 0.95;
+  B(3.4, 2.0, 1.9, 0x3b4048, OX, 1.0, OZ, { r: 0.5, m: 0.25 });
+  B(3.42, 0.1, 1.92, 0x2fd4b5, OX, 1.95, OZ, { r: 0.5 });
+  const os = new THREE.Mesh(BOX(2.05, 1.2, 0.03), new THREE.MeshBasicMaterial({ map: teAcTex.scope.tex, toneMapped: false }));
+  os.position.set(OX - 0.55, 1.15, OF + 0.016); G.add(os);
+  for (let i = 0; i < 6; i++) Cy(0.1, 0.1, 0x9aa6b2, OX + 0.8 + (i % 2) * 0.38, 1.6 - Math.floor(i / 2) * 0.33, OF + 0.05, METAL, Math.PI / 2);
+  [0xffd166, 0x2fd4b5, 0x5ad1ff, 0xff6bd6].forEach((col, i) => { Cy(0.09, 0.14, C.steel, OX - 1.3 + i * 0.5, 0.4, OF + 0.07, METAL, Math.PI / 2); B(0.28, 0.06, 0.03, col, OX - 1.3 + i * 0.5, 0.2, OF + 0.02); });
   // hi-pot tester on the bench front-left, with HV warning beacon; leads follow the chosen HV / RETURN nodes
   part('fx_hipot');
   const HX = -19.6, HZ = 3.4, HF = HZ + 1.2;
@@ -3263,12 +3306,6 @@ function wHoldup(H, lead) {
     { n: 'Vout', lo: 0, hi: 58, c: '#2fd4b5', lines: [[49.4, '49.4 V', AMB]], f: x => { const t = x * T; return t < tH ? 52 : Math.max(0, 49.4 - (t - tH) * 9000); } },
     { n: 'PWOK', lo: -0.3, hi: 1.3, c: '#5aa9ff', f: x => x * T < tP ? 1 : 0 }],
     marks: [[t0 / T, 'AC 移除', '#ffb547'], [(t0 + 0.010) / T, '要求 ≥ 10 ms', 'rgba(200,215,230,.7)'], [tP / T, 'PWOK ↓', '#5aa9ff'], [tH / T, `Vout 掉出規格 ${fx(H)} ms`, '#2fd4b5']] };
-}
-function wRipple(pp, lim) {
-  const R = Math.max(pp, lim) * 0.75;
-  return { k: 'lanes', tdiv: '2 µs/div · 20 MHz BWL', lanes: [
-    { n: 'Vout 漣波（AC 耦合，mV）', lo: -R, hi: R, c: '#2fd4b5', lines: [[lim / 2, `+${lim / 2} mV`, RED], [-lim / 2, `−${lim / 2} mV`, RED]],
-      f: x => { const ph = frac(x * 8); return pp / 2 * (0.78 * tri(x * 8) + 0.38 * Math.exp(-ph * 40) * Math.sin(ph * 180)); } }] };
 }
 function wDyn(us, rec, lim) {
   const T = 2e-3, t1 = 0.4e-3, t2 = 1.4e-3, tau = rec / 1000 / 3, R = Math.max(us, lim) * 1.5;
@@ -3380,6 +3417,7 @@ const HP_NODES = { pri: 'L + N 全部短接（兩路）', L: '只接 Feed A 的 
 const HP_OPTS = { hv: Object.keys(HP_NODES), ret: Object.keys(HP_NODES), mode: ['AC', 'DC'], v: ['500', '707', '1500', '1800', '2121', '2545', '3000', '4242', '5000'], ramp: ['0', '1', '5'], dwell: ['1', '60'], trip: ['0.5', '1', '5', '10', '20'] };
 const HP_LABEL = { hv: '高壓端 HV', ret: '回路端 RETURN', mode: '模式', v: '測試電壓 (V)', ramp: '上升時間 (s)', dwell: '持續時間 (s)', trip: '跳脫電流 (mA)' };
 function teGoodCfg(it) {
+  if (it.sc) return { ...SC_GOOD };
   const q = HP_REQ[it.hp];
   return { hv: q.pair[0], ret: q.pair[1], mode: 'AC', v: String(q.AC), ramp: q.dwell === 1 ? '1' : '5', dwell: String(q.dwell), trip: it.hp === 'PROD' ? '10' : '5', unplug: true };
 }
@@ -3405,6 +3443,58 @@ function teHipot(key, D, j, c) {
   const br = key === 'P-S' && D.has('xfmr') ? 41 : null;
   return RES(br ? `${br} s 崩潰（> ${trip} mA）` : `${dwell} s 通過 · ${c.mode} ${V} V · ${fx(leak, leak < 0.1 ? 3 : 2)} mA`, !br, wHipot({ ...base, stop: br, stopTxt: `崩潰 ${br} s` }));
 }
+/* Ripple & noise (OUT-04): the scope setup is part of the measurement */
+const SC_OPTS = { conn: ['bnc', 'spring', 'clip', 'load'], bw: ['20', 'full'], coup: ['AC', 'DC'], term: ['1M', '50'], ratio: ['1', '10'], scale: ['10', '50', '100', '200', '1000'] };
+const SC_LABEL = { conn: '接法', bw: '頻寬限制', coup: '耦合', term: '輸入阻抗', ratio: '探棒倍率（示波器上的設定）', scale: '垂直刻度' };
+const SC_TXT = {
+  conn: { bnc: '治具漣波 BNC（0.1 µF + 10 µF）+ 同軸線', spring: '10× 探棒 + 彈簧接地針，點在 PSU 輸出端', clip: '10× 探棒 + 15 cm 鱷魚夾接地', load: '10× 探棒，量在電子負載端子' },
+  bw: { '20': '20 MHz 頻寬限制', full: '全頻寬（500 MHz）' }, coup: { AC: 'AC', DC: 'DC' }, term: { '1M': '1 MΩ', '50': '50 Ω' }, ratio: { '1': '1×', '10': '10×' },
+  scale: { '10': '10 mV/div', '50': '50 mV/div', '100': '100 mV/div', '200': '200 mV/div', '1000': '1 V/div' } };
+const SC_KEYS = Object.keys(SC_OPTS);
+const scReady = c => !!c && SC_KEYS.every(k => c[k]);
+const SC_GOOD = { conn: 'bnc', bw: '20', coup: 'AC', term: '1M', ratio: '1', scale: '200' };
+const scDiv = s => s >= 1000 ? `${s / 1000} V/div` : `${s} mV/div`;
+// one scope channel; the trace clips at ±4 div like a real screen
+function wScope(o) {
+  const R = 4 * o.scale, lines = o.lim / 2 < R ? [[o.lim / 2, `+${o.lim / 2} mV`, RED], [-o.lim / 2, `−${o.lim / 2} mV`, RED]] : [];
+  return { k: 'lanes', tdiv: `2 µs/div · ${scDiv(o.scale)} · ${o.bw === 'full' ? 'Full BW' : '20 MHz BWL'} · ${o.coup}`, lanes: [
+    { n: `CH1（${o.coup} 耦合，mV）`, lo: -R, hi: R, c: '#2fd4b5', lines, f: x => clamp(o.f(x), -R, R) }] };
+}
+// evaluate one ripple run: the true ripple at the output, plus whatever the connection and settings add or distort
+function teRipple(D, j, c) {
+  const lim = 520, g = D.has('fxgnd'), v0 = (D.has('esr') ? 640 : 168) + j(15);
+  const shape = x => { const ph = frac(x * 8); return 0.5 * (0.78 * tri(x * 8) + 0.38 * Math.exp(-ph * 40) * Math.sin(ph * 180)); }; // 1 p-p
+  const ring = x => 0.5 * Math.sin(x * 470) * Math.exp(-frac(x * 8) * 6);
+  const spike = x => { const ph = frac(x * 8 + 0.5); return 0.5 * Math.exp(-ph * 90) * Math.sin(ph * 700); };
+  const probe = c.conn !== 'bnc', issues = [];
+  // what reaches the scope input (mV): [extra p-p, waveform]
+  const add = [];
+  if (g && c.conn === 'bnc') add.push([740, ring]);
+  if (c.conn === 'clip') add.push([740, ring]);
+  if (c.conn === 'spring') add.push([120, spike]);
+  if (c.conn === 'load') add.push([300, x => 0.5 * Math.sin(x * 95) * Math.exp(-frac(x * 8) * 3)]);
+  if (c.bw === 'full') add.push([200, x => 0.5 * nz(x * 7.3)]);
+  const vp = v0 + add.reduce((s, a) => s + a[0], 0);
+  const sig = x => v0 * shape(x) + add.reduce((s, a) => s + a[0] * a[1](x), 0);
+  const rf = !probe && c.ratio === '10' ? 10 : probe && c.ratio === '1' ? 0.1 : 1, scale = +c.scale;
+  const disp = vp * rf, plot = f => wScope({ f, scale, bw: c.bw, coup: c.coup, lim });
+  if (c.term === '50') return INV('輸入過載，示波器保護跳開', ['50 Ω 輸入只能 DC 耦合：52 V 直接加在 50 Ω 終端上（約 54 W，輸入上限只有 5 Vrms），示波器輸入保護跳開，嚴重時會燒掉前端。量漣波用 1 MΩ 輸入 + AC 耦合。'], plot(() => 0));
+  if (c.conn === 'spring') issues.push('彈簧接地針的接地迴路夠短，但規格要求在量測點並聯 0.1 µF 陶瓷 + 10 µF 電容（代表系統板上的去耦電容）。少了電容，切換尖峰沒被吸收，讀值比規格定義的大，不能拿來判定。');
+  if (c.conn === 'clip') issues.push('15 cm 鱷魚夾的接地迴路像一支天線，收到 LLC 切換的高頻磁場，波形疊滿振鈴，量到的是「假漣波」。');
+  if (c.conn === 'load') issues.push('量在電子負載端：中間隔著 1.5 m 負載線，量到的是線上的感應雜訊和負載本身的雜訊，不是 PSU 輸出端的漣波。量測點要在 PSU 輸出連接器。');
+  if (c.bw === 'full') issues.push('沒開 20 MHz 頻寬限制：探棒和接地迴路收到的高頻雜訊全部進來。規格的漣波定義在 20 MHz 頻寬內，數字不能比。');
+  if (c.coup === 'DC') issues.push('DC 耦合：52 V 的直流讓波形在這個刻度下直接跑出螢幕。量漣波要用 AC 耦合把直流濾掉。');
+  if (rf === 10) issues.push('同軸線是 1:1，示波器卻設成 10×：讀值被放大 10 倍。');
+  if (rf === 0.1) issues.push('接的是 10× 探棒，示波器卻設成 1×：讀值只有實際的 1/10。');
+  const chk = c.coup !== 'DC' && rf === 1; // a wrong ratio or DC coupling already explains a bad picture
+  if (chk && disp / 2 > 4 * scale * 0.98) issues.push(`${scDiv(scale)} 只能顯示 ±${4 * scale} mV（8 格），波形被削頂（over-range），Vpp 讀值不準。換大一點的刻度。`);
+  else if (chk && disp < 0.5 * scale) issues.push(`刻度太大，波形不到半格。示波器是 8-bit ADC，${scDiv(scale)} 時一個量化階約 ${fx(8 * scale / 256, 0)} mV，誤差太大。調到讓波形占 2–6 格。`);
+  const f = c.coup === 'DC' ? x => 52000 * rf + rf * sig(x) : x => rf * sig(x);
+  if (issues.length) return INV(c.coup === 'DC' ? '波形超出螢幕 · 無效' : `讀值 ${fx(Math.min(disp, 8 * scale), 0)} mVp-p · 無效`, issues, plot(f));
+  return RES(`${fx(vp, 0)} mVp-p`, vp <= lim, plot(f), g ? '接法和設定都對，波形上卻疊了很多高頻振鈴，看起來不太像 PSU 的漣波。' : '');
+}
+const setupOf = it => it.hp ? 'hp' : it.sc ? 'sc' : null;
+const setupReady = (it, c) => it.hp ? hpReady(c) && !!c.unplug : it.sc ? scReady(c) : true;
 const meter = (v, unit, lo, hi, min, max, dec = 1) => ({ k: 'meter', v, unit, lo, hi, min, max, dec });
 const RES = (s, pass, plot, note) => ({ s, pass: !!pass, plot, note });
 const CK = (s, rows, note) => { const pass = rows.every(r => r[1]); return RES(typeof s === 'function' ? s(pass) : s, pass, { k: 'text', rows }, note); };
@@ -3486,10 +3576,8 @@ const TE_ITEMS_52 = [
     (D, j) => { const v = -0.46 + j(0.04) - (D.has('fxsense') ? 0.85 : 0); return RES(`${fx(v, 2)}%（下垂）`, Math.abs(v) <= 1, meter(v, '%', -1, 1, -1.6, 1.6, 2), '下垂均流：滿載時故意讓電壓低一點，多台並聯就會自然分流。'); }),
   TI('OUT-03', 'Line Regulation', '線調整率', '200–277 Vac，50% 負載', '例：± 0.5%', ['dsp_sec'], ['acA', 'vout'],
     (D, j) => { const v = 0.03 + j(0.02); return RES(`${fx(v, 2)}%`, Math.abs(v) <= 0.5, meter(v, '%', -0.5, 0.5, -0.8, 0.8, 2)); }),
-  TI('OUT-04', 'Ripple & Noise', '漣波與雜訊', '20 MHz 頻寬，10 / 50 / 100% 負載 × 3 個輸入電壓', '例：≤ 1% Vout p-p（520 mV）', ['outcap', 'sr', 'llc_sw'], ['ripple'],
-    (D, j) => { const g = D.has('fxgnd'), v = (D.has('esr') ? 640 : 168) + j(15) + (g ? 740 : 0); const w = wRipple(v, 520);
-      if (g) { const f = w.lanes[0].f; w.lanes[0].f = x => f(x) * 0.35 + v * 0.42 * Math.sin(x * 470) * Math.exp(-frac(x * 8) * 6); }
-      return RES(`${fx(v, 0)} mVp-p`, v <= 520, w, g ? '波形上疊了很多高頻振鈴，看起來不太像 PSU 的漣波。' : ''); }),
+  { ...TI('OUT-04', 'Ripple & Noise', '漣波與雜訊', '20 MHz 頻寬，10 / 50 / 100% 負載 × 3 個輸入電壓', '例：≤ 1% Vout p-p（520 mV）', ['outcap', 'sr', 'llc_sw'], ['ripple'],
+    (D, j, c) => teRipple(D, j, c)), sc: 'ripple' },
   TI('OUT-05', 'Dynamic Load Response', '動態響應', '50% ↔ 100% 階躍，slew 1 A/µs', '例：偏差 ≤ ± 5%（2.6 V）、恢復 ≤ 1 ms', ['outcap', 'dsp_sec', 'llc_sw'], ['ripple', 'load', 'capbank'],
     (D, j) => { const us = (D.has('esr') ? 3.15 : 1.42) + j(0.08), rec = (D.has('esr') ? 0.62 : 0.34) + j(0.02, 'r');
       return RES(`跌落 ${fx(us, 2)} V · 恢復 ${fx(rec, 2)} ms`, us <= 2.6 && rec <= 1, wDyn(us, rec, 2.6)); }),
@@ -3673,7 +3761,7 @@ function teS(k = tst.cur) { return tst.S[k] || (tst.S[k] = teNewS(k)); }
 function teActive(S = teS()) { return new Set(S.d.filter(x => !S.fixed.includes(x))); }
 // hi-pot items read the tester setup: the player's (tst.hp) for a live run, or 'good' (the correct one) for analysis
 function teMeasure(it, D, S = teS(), cfg = null) {
-  const c = it.hp ? (cfg === 'good' ? teGoodCfg(it) : cfg || tst.hp[it.id] || {}) : null;
+  const c = setupOf(it) ? (cfg === 'good' ? teGoodCfg(it) : cfg || tst.hp[it.id] || {}) : null;
   return it.m(D, (a, k = '') => a * teRand(S.seed, it.id + k), c);
 }
 const teFails = (it, D, S) => { const r = teMeasure(it, D, S, 'good'); return !r.pass && !r.invalid; };
@@ -3689,7 +3777,7 @@ function teSave() {
 function teLoad() {
   try {
     const o = JSON.parse(localStorage.getItem(TE_STORE) || 'null'); if (!o || !o.S) return;
-    if (o.hp && typeof o.hp === 'object') for (const id in o.hp) if (TE.byId[id] && TE.byId[id].hp) tst.hp[id] = o.hp[id];
+    if (o.hp && typeof o.hp === 'object') for (const id in o.hp) if (TE.byId[id] && setupOf(TE.byId[id])) tst.hp[id] = o.hp[id];
     for (const k in o.S) {
       const smp = teSample(k), s = o.S[k]; if (!smp) continue;
       const d = smp.d ? smp.d.slice() : (s.d || []).filter(x => TE_DEFECTS[x]);
@@ -3697,7 +3785,7 @@ function teLoad() {
       tst.S[k] = S;
       const D = teActive(S);
       // only valid hi-pot runs were ever recorded, so they are rebuilt with the correct setup
-      for (const id of s.ids || []) { const it = TE.byId[id]; if (it) S.res[id] = teMeasure(it, D, S, it.hp ? 'good' : null); }
+      for (const id of s.ids || []) { const it = TE.byId[id]; if (it) S.res[id] = teMeasure(it, D, S, setupOf(it) ? 'good' : null); }
     }
     if (teSample(o.cur)) tst.cur = o.cur;
   } catch (e) {}
@@ -3717,6 +3805,7 @@ function teStartRun(id, quick) {
     if (!hpReady(c)) { toast(`${id} 是耐壓測試：先在測項卡片上完成耐壓測試器的設定`); return false; }
     if (!c.unplug) { toast('危險：DUT 還接著 AC 電源。先拔掉兩條電源線、確認不通電，再加高壓', 4500); return false; }
   }
+  if (it.sc && !scReady(tst.hp[id])) { toast(`${id} 要先在測項卡片上把示波器設定好（接法、頻寬、耦合、阻抗、倍率、刻度）`, 4000); return false; }
   if (smp.chal) {
     if (S.submitted) { toast('報告已經提交，按「重新開始這台」換一台新的挑戰樣品'); return false; }
     const h = teHours(id), left = smp.budget - S.used;
@@ -3725,15 +3814,15 @@ function teStartRun(id, quick) {
   }
   tst.run = { id, k: tst.cur, quick, t0: performance.now(), dur: quick ? 220 : 1100 + Math.random() * 400, r: teMeasure(TE.byId[id], teActive(S), S) };
   if (id === tst.sel) { tst.msg = null; tst.diag = null; renderTestInfo(); updateScopeHead(); }
-  if (it.hp) teUpdateAc();
+  if (setupOf(it)) teUpdateAc();
   return true;
 }
 function teRunCat() {
   if (tst.run || tst.queue.length) return;
   const all = teList().map(it => it.id).filter(id => !teS().res[id]);
   // hi-pot items need a hand-made setup; leave the ones not set up yet for later
-  const ids = all.filter(id => !TE.byId[id].hp || (hpReady(tst.hp[id]) && tst.hp[id].unplug));
-  if (ids.length < all.length) toast(`略過 ${all.length - ids.length} 個還沒設定耐壓測試器的測項`);
+  const ids = all.filter(id => setupReady(TE.byId[id], tst.hp[id]));
+  if (ids.length < all.length) toast(`略過 ${all.length - ids.length} 個還沒設定儀器（耐壓測試器 / 示波器）的測項`);
   if (!ids.length) { if (all.length === ids.length) toast('這一組都量過了；要重量單一測項，請在右邊按「重新量測」'); return; }
   const smp = teSample();
   if (smp.chal) { const need = ids.reduce((s, id) => s + teHours(id), 0), left = smp.budget - teS().used; if (need > left) { toast(`這一組全部要 ${fh(need)} h，只剩 ${fh(left)} h。挑時數少、最可能抓到問題的測項一項一項量`, 4500); return; } }
@@ -3769,7 +3858,7 @@ function teTick(now) {
     toast(fails ? `量完了：${fails} 項 FAIL。點 FAIL 的測項，再找出故障零件` : '量完了：這一組全部 PASS');
   }
   if (r.id === tst.sel) { renderTestInfo(); updateScopeHead(); teUpdateAc(); }
-  else if (TE.byId[r.id].hp) teUpdateAc();
+  else if (setupOf(TE.byId[r.id])) teUpdateAc();
   renderPanel();
 }
 function teCheckDone(S) {
@@ -3906,7 +3995,7 @@ function testInfoHTML() {
       ${teFixOf(it.id).length ? `<dt>治具</dt><dd>${teFixOf(it.id).map(f => `<button class="linkb" data-fix="${f}">${FIX[f].name}</button>`).join('、')}</dd>` : ''}
       <dt>所需時間</dt><dd>約 ${fh(teHours(it.id))} 小時（含架設與熱穩定）</dd></dl>
     <div class="tipbox"><b>量測要點</b>${it.tip || C.tip}</div>
-    ${it.hp ? hpSetupHTML(it) : ''}
+    ${it.hp ? hpSetupHTML(it) : it.sc ? scSetupHTML(it) : ''}
     <button class="btn ${r ? '' : 'primary'}" id="tRun" ${running || tst.run || S.submitted ? 'disabled' : ''}>${r ? '↻ 重新量測' : '▶ 執行測試'}${teSample().chal ? `（${fh(teHours(it.id))} h）` : ''}</button>
     ${res}${diag}
     <div class="inav"><button id="tPrev">◀ 上一項</button><span class="mono">${i + 1} / ${TE.items.length}</span><button id="tNext">下一項 ▶</button></div>`;
@@ -4071,6 +4160,13 @@ function hptTick(now) {
   if (tst.view === 'hptut') { renderTestInfo(); teUpdateAc(); }
 }
 // the hi-pot tester's front panel, as a form on the test card: wiring, mode, voltage, ramp, dwell, trip, and the unplug check
+function scSetupHTML(it) {
+  const c = tst.hp[it.id] || {}, ready = scReady(c);
+  const sel = k => `<label><span>${SC_LABEL[k]}</span><select data-hp="${k}"><option value="">— 選擇 —</option>${SC_OPTS[k].map(v => `<option value="${v}" ${c[k] === v ? 'selected' : ''}>${SC_TXT[k][v]}</option>`).join('')}</select></label>`;
+  return `<div class="hpbox sc"><p class="chain-t">示波器設定 · 漣波與雜訊</p>
+    <div class="hpgrid">${SC_KEYS.map(sel).join('')}</div>
+    <p class="note">${ready ? '設定完成。按「執行測試」量測；設定錯了，量測會被判定無效（不記錄，挑戰模式照樣扣時數）。3D 示波器的螢幕會顯示你的設定。' : '漣波很小（約 0.3% Vout），接法和示波器設定稍有不對，量到的就是雜訊而不是漣波。照測試條件把每一欄設好。'}</p></div>`;
+}
 function hpSetupHTML(it) {
   const c = tst.hp[it.id] || {}, ready = hpReady(c) && c.unplug;
   const sel = k => `<label><span>${HP_LABEL[k]}</span><select data-hp="${k}"><option value="">— 選擇 —</option>${HP_OPTS[k].map(v => `<option value="${v}" ${c[k] === v ? 'selected' : ''}>${k === 'hv' || k === 'ret' ? HP_NODES[v] : v}</option>`).join('')}</select></label>`;
