@@ -2648,7 +2648,8 @@ panelBody.addEventListener('click', e => {
       case 'tRunCat': teRunCat(); renderPanel(); break;
       case 'tReport': tst.view = 'report'; renderTestInfo(); break;
       case 'tFixAll': teFixOverview(); break;
-      case 'tHpTut': teHpTut(); break;
+      case 'tHpTut': teHpTut('hp'); break;
+      case 'tGcTut': teHpTut('gc'); break;
       case 'tResetS': if (!tst.run && !tst.queue.length) { delete tst.S[tst.cur]; tst.msg = null; tst.diag = null; teSave(); renderPanel(); renderTestInfo(); updateScopeHead(); toast(teSample().d ? '這台樣品的測試紀錄已清除' : '換了一台新的樣品，問題重新隨機'); } break;
       case 'tSubmit': teSubmit(); break;
       case 'tReveal': { const S = teS(); S.revealed = true; teSave(); tst.view = 'report'; renderTestInfo(); renderPanel(); break; }
@@ -2945,8 +2946,8 @@ const FIX_DEFS = [
     desc: '量輸入端的電壓、電流、功率、功率因數和諧波，同時用另一組通道量輸出端（接治具板的參考分流器），算出效率。PMBus 讀值精度也是拿它當標準。',
     specs: [['精度', '功率 ± 0.05% 等級'], ['通道', '輸入 1–2 組、輸出 1 組'], ['量測', 'U、I、P、PF、iTHD、各次諧波']],
     tip: '量效率時，輸入和輸出要同時取樣、同一個積分時間；分開量再相除，負載稍微飄動就會讓效率差 0.1–0.2%。' },
-  { id: 'fx_hipot', kind: 'inst', name: '耐壓測試器（Hi-Pot）', en: 'Hipot / Withstanding Voltage Tester · AC 5 kV / DC 6 kV', tests: ['SAF-01', 'SAF-02', 'SAF-10', 'SAF-11', 'SAF-12', 'SAF-03'],
-    desc: '在兩組電路之間加上高電壓（例：一次側–二次側 3000 Vac），看絕緣會不會崩潰、漏電流有沒有超過上限。可以選 AC 或 DC、設定上升時間、持續時間和跳脫電流，多數機型也能量絕緣電阻。上方的警示燈在輸出高壓時會閃。',
+  { id: 'fx_hipot', kind: 'inst', name: '耐壓測試器（Hi-Pot）', en: 'Hipot / Withstanding Voltage Tester · AC 5 kV / DC 6 kV', tests: ['SAF-01', 'SAF-02', 'SAF-10', 'SAF-11', 'SAF-12', 'SAF-03', 'SAF-04'],
+    desc: '在兩組電路之間加上高電壓（例：一次側–二次側 3000 Vac），看絕緣會不會崩潰、漏電流有沒有超過上限。可以選 AC 或 DC、設定上升時間、持續時間和跳脫電流；多數機型也能量絕緣電阻和接地連續性（Ground Bond：四線制、低電壓大電流）。上方的警示燈在輸出高壓時會閃。',
     specs: [['輸出', 'AC 0–5 kV、DC 0–6 kV'], ['跳脫', '0.1–20 mA 可設'], ['安全', '高壓警示燈、互鎖、測後自動放電']],
     tip: '耐壓前一定要：拔掉所有 AC 電源線、輸入 L / N 短接、輸出 52 V / RTN 短接。測完先等測試器放電，再拆線。DC 耐壓後 DUT 的電容還會帶電，比 AC 更要小心。' },
   { id: 'fx_acbox', kind: 'inst', name: 'AC 量測分接盒', en: 'AC Breakout Box & Line Cords', tests: ['IN-03', 'IN-04', 'IN-05', 'IN-06', 'IN-07', 'THM-07'],
@@ -3042,7 +3043,7 @@ function drawScopeDisplay(g, W, H, id) {
 }
 function teUpdateAc() {
   if (!teAcTex.A || !TE) return;
-  const id = tst.view === 'hptut' ? 'SAF-01' : tst.sel || 'IN-01', ac = teAcFor(id); // the tutorial walks SAF-01
+  const id = tst.view === 'hptut' ? TUTS[hpt.tut].id : tst.sel || 'IN-01', ac = teAcFor(id); // a walkthrough shows the item it teaches
   const paint = (t, fn) => { const g = t.cv.getContext('2d'); fn(g, t.cv.width, t.cv.height); t.tex.needsUpdate = true; };
   paint(teAcTex.A, (g, W, H) => drawAcDisplay(g, W, H, 'AC SOURCE A · FEED A', ac[0]));
   paint(teAcTex.B, (g, W, H) => drawAcDisplay(g, W, H, 'AC SOURCE B · FEED B', ac[1]));
@@ -3050,10 +3051,11 @@ function teUpdateAc() {
   if (teAcTex.scope) paint(teAcTex.scope, (g, W, H) => drawScopeDisplay(g, W, H, id));
   if (!teHp || !teHp.tex) return;
   // hi-pot wiring follows the player's HV / RETURN choice (or the tutorial's progress); line cords come off while a hi-pot item is up
-  const tut = tst.view === 'hptut' ? hpt : null;
+  const tut = tst.view === 'hptut' ? hpt : null, gc = !!tut && hpt.tut === 'gc';
   const it = TE.byId[id], hp = !!tut || !!(it && it.hp), c = tut ? tut.cfg : (hp && tst.hp[id]) || {};
   const ENDS = { pri: ['plugA', 'plugB'], L: ['plugA'], feedA: ['plugA'], feedB: ['plugB'], sec: ['sec'], pe: ['pe'] };
-  const on = tut ? { hv: tut.leads ? ENDS.pri : [], ret: tut.leads ? ENDS.sec : [] } : { hv: hp ? ENDS[c.hv] || [] : [], ret: hp ? ENDS[c.ret] || [] : [] };
+  const on = gc ? { hv: tut.leads === 'A' ? ['plugA'] : tut.leads === 'B' ? ['plugB'] : [], ret: tut.leads ? ['pe'] : [] }
+    : tut ? { hv: tut.leads ? ENDS.pri : [], ret: tut.leads ? ENDS.sec : [] } : { hv: hp ? ENDS[c.hv] || [] : [], ret: hp ? ENDS[c.ret] || [] : [] };
   for (const role of ['hv', 'ret']) for (const e in teHp[role]) teHp[role][e].visible = on[role].includes(e);
   teHp.acCords.forEach(m => { m.visible = tut ? !tut.unplugged : !hp; });
   const used = [...on.hv, ...on.ret];
@@ -3066,6 +3068,13 @@ function teUpdateAc() {
     const [st, col] = tut ? (running ? ['TESTING', '#ff5d6c'] : tut.status ? [tut.status, tut.status === 'PASS' || tut.status === 'CHECK OK' ? '#5dff9a' : '#5ad1ff'] : ['SET UP', '#ffc46b'])
       : !hp ? ['STANDBY', '#7f93a8'] : running ? ['TESTING', '#ff5d6c'] : inv ? ['ERROR', '#ffc46b'] : r ? (r.pass ? ['PASS', '#5dff9a'] : ['FAIL', '#ff5d6c']) : hpReady(c) ? ['READY', '#5ad1ff'] : ['SET UP', '#ffc46b'];
     g.fillStyle = col; g.fillRect(W - 170, 12, 152, 30); g.fillStyle = '#100608'; g.font = '700 20px "JetBrains Mono", monospace'; g.fillText(st, W - 160, 34);
+    if (gc) { // ground-bond function of the same tester: current, resistance limit, time, 4-wire
+      g.fillStyle = c.cur ? '#ffd166' : '#55606c'; g.font = '700 58px "JetBrains Mono", monospace';
+      g.fillText(running || tut.status === 'PASS' ? `${tut.read} mΩ` : `GB ${c.cur ? fx(+c.cur, 1) : '--.-'} A`, 18, 108);
+      g.fillStyle = '#c6d1dc'; g.font = '600 24px "JetBrains Mono", monospace';
+      g.fillText(`LIMIT ${c.lim || '---'} mΩ   TIME ${c.time || '---'} s`, 18, 152); g.fillText(`${c.wire ? '4-WIRE' : '--'}   ${tut.leads ? 'PE ' + tut.leads + ' → CHASSIS' : ''}`, 18, 186);
+      return;
+    }
     g.fillStyle = hp && c.v ? '#ff8f9a' : '#55606c'; g.font = '700 58px "JetBrains Mono", monospace';
     g.fillText(hp && c.v ? `${c.mode || '--'} ${(+c.v / 1000).toFixed(2)} kV` : '-- --- kV', 18, 108);
     g.fillStyle = '#c6d1dc'; g.font = '600 24px "JetBrains Mono", monospace';
@@ -3242,7 +3251,7 @@ function buildFixture() {
 function updateFixHL() {
   if (mode !== 'test') { for (const id in fixComps) fixComps[id].label.visible = false; return; }
   if (teHp && teHp.beacon) { // HV warning beacon flashes while the tester outputs high voltage
-    const hv = ((tst.run && TE && TE.byId[tst.run.id].hp) || (tst.view === 'hptut' && hpt.running)) && Math.sin(time * 14) > -0.2;
+    const hv = ((tst.run && TE && TE.byId[tst.run.id].hp) || (tst.view === 'hptut' && hpt.tut === 'hp' && hpt.running)) && Math.sin(time * 14) > -0.2;
     teHp.beacon.material.color.set(hv ? 0xff2a3a : 0x5a1a1f);
   }
   const pulse = 0.5 + 0.5 * Math.sin(time * 5), used = tst.view === 'hptut' ? ['fx_hipot'] : tst.sel && tst.view !== 'fixall' ? teFixOf(tst.sel) : [];
@@ -3674,7 +3683,7 @@ const TE_ITEMS_52 = [
     (D, j, c) => teHipot('P-PE', D, j, c), '一次側到外殼之間有 Y 電容，AC 1500 V 下約 4–5 mA 的容性電流是正常的；上限設 1 mA 會假 FAIL。用 DC 耐壓就幾乎沒有容性電流。'), hp: 'P-PE' },
   TI('SAF-03', 'Insulation Resistance', '絕緣電阻', '500 Vdc，耐壓前後各量一次', '例：≥ 100 MΩ', ['xfmr', 'pcb'], ['hipotP', 'hipotS'],
     D => CK(OKF('> 1 GΩ', '一次側–二次側 3.2 MΩ'), [[`一次側–二次側：${D.has('xfmr') ? '3.2 MΩ' : '> 1 GΩ'}`, !D.has('xfmr')], ['一次側–外殼：> 1 GΩ', true]])),
-  TI('SAF-04', 'Ground Continuity', '接地連續性', '依 IEC 62368-1 保護接地測試電流與時間', '例：≤ 0.1 Ω', ['housing', 'ac_inlet'], ['pe', 'chassis'],
+  TI('SAF-04', 'Ground Continuity', '接地連續性', '依 IEC 62368-1 查表（例：25 A、120 s，四線制）；Feed A、B 的 PE 腳各量到外殼最遠的裸金屬點', '例：≤ 0.1 Ω', ['housing', 'ac_inlet'], ['pe', 'chassis'],
     (D, j) => { const v = 0.032 + j(0.004); return RES(`${fx(v, 3)} Ω（兩個插座都量）`, v <= 0.1, meter(v, 'Ω', null, 0.1, 0, 0.15, 3)); }),
   TI('SAF-05', 'Touch Current', '接觸電流', '最高額定輸入 × 1.1，Feed A、B 同時接上', '例：≤ 3.5 mA', ['emi'], ['acA', 'acB', 'chassis'],
     (D, j) => { const v = (D.has('ycap') ? 0.62 : 2.15) + j(0.05); return RES(`${fx(v, 2)} mA`, v <= 3.5, meter(v, 'mA', null, 3.5, 0, 5, 2), D.has('ycap') ? '接觸電流比平常低很多，Y 電容的漏電流不見了，值得懷疑。' : '兩路各有 Y 電容，漏電流會相加，所以要兩路同時接上量。'); }),
@@ -3961,7 +3970,8 @@ function testPanelHTML() {
       <div><dt>找到的問題</dt><dd>${S.found.length} / ${blindHide ? '?' : S.d.length}</dd></div><div><dt>分數</dt><dd class="warn">${S.score}</dd></div>
     </dl>
     <button class="btn ${tst.view === 'fixall' ? 'primary' : ''}" id="tFixAll">認識測試台架：AC 電源 + 治具板（${FIX_DEFS.length} 項）</button>
-    <button class="btn ${tst.view === 'hptut' ? 'primary' : ''}" id="tHpTut">Hi-Pot 耐壓測試 · 逐步教學（${HPT_STEPS.length} 步）</button>
+    <button class="btn ${tst.view === 'hptut' && hpt.tut === 'hp' ? 'primary' : ''}" id="tHpTut">Hi-Pot 耐壓測試 · 逐步教學（${HPT_STEPS.length} 步）</button>
+    <button class="btn ${tst.view === 'hptut' && hpt.tut === 'gc' ? 'primary' : ''}" id="tGcTut">接地連續性 · 逐步教學（${GCT_STEPS.length} 步）</button>
     <div class="chips">${chips}</div>
     ${head}
     <ul class="tlist">${list.map(it => `<li><button data-test="${it.id}" class="${tst.sel === it.id ? 'on' : ''}"><span class="tid">${it.id}<small>${fh(teHours(it.id))} h</small></span><span><b>${it.en}</b><small>${it.zh}</small></span>${teBadge(S, it.id)}</button></li>`).join('')}</ul>
@@ -3995,7 +4005,7 @@ function testInfoHTML() {
       ${teFixOf(it.id).length ? `<dt>治具</dt><dd>${teFixOf(it.id).map(f => `<button class="linkb" data-fix="${f}">${FIX[f].name}</button>`).join('、')}</dd>` : ''}
       <dt>所需時間</dt><dd>約 ${fh(teHours(it.id))} 小時（含架設與熱穩定）</dd></dl>
     <div class="tipbox"><b>量測要點</b>${it.tip || C.tip}</div>
-    ${it.hp ? hpSetupHTML(it) : it.sc ? scSetupHTML(it) : ''}
+    ${it.hp ? hpSetupHTML(it) : it.sc ? scSetupHTML(it) : it.id === 'SAF-04' ? '<button class="btn" id="tGcTut2">不確定怎麼量？看接地連續性逐步教學</button>' : ''}
     <button class="btn ${r ? '' : 'primary'}" id="tRun" ${running || tst.run || S.submitted ? 'disabled' : ''}>${r ? '↻ 重新量測' : '▶ 執行測試'}${teSample().chal ? `（${fh(teHours(it.id))} h）` : ''}</button>
     ${res}${diag}
     <div class="inav"><button id="tPrev">◀ 上一項</button><span class="mono">${i + 1} / ${TE.items.length}</span><button id="tNext">下一項 ▶</button></div>`;
@@ -4078,42 +4088,146 @@ const HPT_STEPS = [
         ['再打一次耐壓確認', 0, '重複打耐壓會累積絕緣損傷，不要隨便重打。']],
     done: s => { Object.assign(s, { leads: false, short: false, secShort: false, unplugged: false, status: 'DONE' }); } },
 ];
-const hpt = { i: 0, done: {}, miss: {}, picked: {}, checks: {}, cfg: {}, unplugged: false, short: false, secShort: false, leads: false, status: '', running: false, t0: 0, dur: 3600, plot: null };
-function hptReset() { Object.assign(hpt, { i: 0, done: {}, miss: {}, picked: {}, checks: {}, cfg: {}, unplugged: false, short: false, secShort: false, leads: false, status: '', running: false, plot: null }); }
+// ground-bond trace: the current ramps to the set value and holds; the 4-wire resistance stays flat (a loose joint would creep up)
+function wGround(o) {
+  const t0 = 2, tEnd = t0 + 1 + o.time, T = tEnd + 4;
+  const cur = t => t < t0 ? 0 : t < t0 + 1 ? o.I * (t - t0) : t < tEnd ? o.I : 0;
+  return { k: 'lanes', tdiv: `${fx(T / 10, 1)} s/div`, lanes: [
+    { n: '測試電流（A）', lo: 0, hi: o.I * 1.25, c: '#ffd166', f: x => cur(x * T) },
+    { n: '電阻（mΩ，四線制）', lo: 0, hi: o.lim * 1.3, c: '#2fd4b5', lines: [[o.lim, `上限 ${o.lim} mΩ`, RED]],
+      f: x => { const t = x * T; return t < t0 + 0.3 || t > tEnd ? 0 : o.R + 0.8 * clamp((t - t0) / o.time, 0, 1) + 0.15 * nz(x * 0.3); } }],
+    marks: [[(t0 + 1) / T, `${o.I} A`, '#ffd166'], [tEnd / T, `${o.time} s 通過`, '#3ddc84']] };
+}
+const GCT_STEPS = [
+  { t: '接地連續性在測什麼', f: 'wide', kind: 'info',
+    b: 'PSU 的金屬外殼是使用者摸得到的。萬一一次側的線碰到外殼（絕緣破損、螺絲掉進去），故障電流要經由<b>保護接地（PE）</b>流回電網、讓上游斷路器跳開，外殼才不會帶電。<br><br>這條路徑從 AC 插座的 PE 腳開始，經過接地線、螺絲和外殼的搭接（3D 上發亮的插座和外殼）。接地連續性測試用<b>大電流</b>流過這條路徑，確認電阻夠低、接點撐得住故障電流。<br><br>這次照 <b>SAF-04</b> 走一遍完整流程。' },
+  { t: '點檢測試器', f: 'tester', kind: 'q',
+    b: '多數耐壓測試器也有接地連續性（Ground Bond）功能。開始前先點檢：測試線前端互相夾住做歸零，再接一顆已知阻值的標準電阻。',
+    q: '接上 100 mΩ 的標準電阻點檢，正常的讀值應該是？',
+    o: [['0 mΩ', 0, '讀到 0 代表量測線可能短在一起或電阻沒接上；歸零才應該是 0，接標準電阻時要讀到它的阻值。'],
+        ['約 100 mΩ（在儀器準確度內）', 1, '對。讀值和標準電阻一致，判定才可信。再確認超過上限時會判 FAIL。點檢結果要記錄。'],
+        ['只要顯示 PASS 就好，不用看數字', 0, '100 mΩ 剛好在上限附近，只看 PASS / FAIL 看不出儀器有沒有偏移。要看讀值。']],
+    done: s => { s.status = 'CHECK OK'; } },
+  { t: '安全準備', f: 'tester', kind: 'check',
+    b: '接地測試的開路電壓很低（≤ 12 V），不會電擊，但電流有幾十安培：接觸不良的地方會發熱、冒火花。開始前確認下面三件事。',
+    c: ['測試線、夾子沒有破損或鬆動', '先把夾子夾牢再啟動；測試中不要拔夾子（大電流斷開會拉弧）', '夾子不要碰到自己或 DUT 上其他電路'] },
+  { t: '拔掉 AC 電源線', f: 'inlet', kind: 'act', a: '拔掉兩條電源線', doneTxt: '兩條電源線都拔掉了（3D 上的電源線消失）。',
+    b: '接地測試要在 DUT 不通電時做。測試電流會直接灌進 PE 腳，電源線還接著的話，電流會流進建築物的接地系統，量到的也不是 PSU 自己的接地路徑。Feed A、Feed B 兩條都要拔。',
+    done: s => { s.unplugged = true; } },
+  { t: '兩線制還是四線制', f: 'tester', kind: 'q',
+    b: '判定上限只有 0.1 Ω（100 mΩ）。測試線本身大約 20–30 mΩ，夾子的接觸電阻也有幾 mΩ。',
+    q: '要用哪種接法？',
+    o: [['兩線制：同一條線送電流、也量電壓', 0, '測試線和夾子的電阻會一起算進去，好的 DUT 也可能被判 FAIL；而且每次夾的位置不同，讀值會跳。'],
+        ['用三用電表的歐姆檔量就好', 0, '三用電表只送幾 mA。接地線斷到只剩幾股、螺絲沒鎖緊時，小電流量起來一樣很低；要用大電流才看得出接點撐不撐得住故障電流。'],
+        ['四線制（Kelvin）：電流線和電壓量測線分開，量測線夾在電流線內側', 1, '對。電壓只量 DUT 兩端，測試線的壓降不算進去。和治具板的 Kelvin 量測端子是同一個道理。']],
+    done: s => { s.cfg.wire = '4'; } },
+  { t: '接 AC 插座這一端', f: 'inlet', kind: 'q',
+    b: '一端接在 AC 插座的 PE 腳。這台 PSU 有兩個插座（Feed A、Feed B）。',
+    q: '要量幾次？',
+    o: [['Feed A、Feed B 的 PE 各量一次', 1, '對。先接 Feed A 的 PE 腳（3D 上紅色測試線），量完再換 Feed B。'],
+        ['量 Feed A 就好，兩個插座的 PE 是通的', 0, '兩個插座各有自己的接地線和螺絲，任何一條鬆了都會讓那一路失去保護。只量一路，另一路壞了也不知道。'],
+        ['把兩個插座的 PE 短接在一起量一次', 0, '兩條路徑並聯，其中一條斷了，另一條還是會讓讀值很低，壞的那條就被藏起來了。']],
+    done: s => { s.leads = 'A'; } },
+  { t: '接外殼這一端', f: 'chassis', kind: 'q',
+    b: '另一端接在外殼上。外殼大部分有烤漆或塗層。',
+    q: '夾在外殼的哪裡？',
+    o: [['離插座最近的外殼螺絲', 0, '這段路徑最短，量起來最漂亮，但沒有驗證到外殼其他部分。要量使用者可能摸到、離 PE 最遠的金屬部位。'],
+        ['外殼上任何一個烤漆表面都可以', 0, '烤漆是絕緣的，夾在上面接觸電阻很大，好的 DUT 也會被判 FAIL；大電流還可能燒出火花。'],
+        ['離插座最遠、使用者摸得到的金屬部位，夾在裸金屬上（指定測試點或刮掉塗層）', 1, '對。量最差的那條路徑；有多個可觸及金屬件（例如把手、另一片外殼）也要逐一量。']] },
+  { t: '設定測試電流', f: 'tester', kind: 'q',
+    b: '測試電流依標準查表：和上游保護裝置（斷路器）的額定電流有關。這次以常見的 25 A 為例。',
+    q: '電流設多少？',
+    o: [['1 A', 0, '電流太小：接地線只剩幾股、壓接不良時，小電流量起來一樣低，看不出它撐不撐得住真正的故障電流。'],
+        ['25 A', 1, '對。用接近故障電流的大電流，才能驗證接點不會在故障時燒斷。實際數值依標準和客戶規格（例如保護裝置額定的 1.5–2 倍）。'],
+        ['100 A', 0, '遠超過標準要求，可能把接點或細線燒壞，也不是規定的測試條件。']],
+    done: s => { s.cfg.cur = '25'; } },
+  { t: '時間與判定上限', f: 'tester', kind: 'q',
+    b: '電流要持續一段時間，讓接點有機會發熱：不好的接點會在這段時間內電阻上升。',
+    q: '哪一組設定正確？',
+    o: [['120 s，上限 0.1 Ω', 1, '對。型式測試常見 120 s（依標準查表）、≤ 0.1 Ω（不含可拆的電源線，所以從插座 PE 腳量起）。產線篩檢才用 1–3 s。'],
+        ['1 s，上限 1 Ω', 0, '1 Ω 太鬆：故障電流會被限制住，斷路器可能不跳；1 s 也只適合產線。'],
+        ['120 s，上限 1 mΩ', 0, '太嚴：接地線加上螺絲的接觸電阻正常就有 10–40 mΩ，好的 DUT 也過不了。']],
+    done: s => { Object.assign(s.cfg, { time: '120', lim: '100' }); s.status = 'READY'; } },
+  { t: '開始量測', f: 'tester', kind: 'run', a: 'START 開始量測',
+    b: '夾子都夾牢了再按 START。看下方示波器：電流在 1 秒內升到 25 A、撐滿 120 秒（畫面加速播放），四線制量到的電阻應該平穩地停在上限以下。' },
+  { t: '判讀結果', f: 'tester', kind: 'q',
+    b: 'Feed A 讀到 32 mΩ，PASS。假設換成另一台，讀值在 120 秒內從 40 mΩ 慢慢爬到 95 mΩ，還是在 100 mΩ 以內。',
+    q: '那一台你會怎麼處理？',
+    o: [['還是 PASS，直接放行', 0, '數字雖然沒超過上限，但電阻一直上升代表接點在發熱，真正故障時可能先燒斷。'],
+        ['把電流調低重測，讓它過', 0, '改測試條件讓產品通過，等於把問題藏起來。'],
+        ['記錄為異常並追查：通常是螺絲沒鎖緊、壓接不良或線徑太細', 1, '對。大電流下電阻持續上升是接點不良的典型特徵。檢查扭力、端子壓接和接觸面是否有漆，修好再重測。']] },
+  { t: '換量 Feed B', f: 'inlet', kind: 'act', a: '把紅色測試線移到 Feed B 的 PE，再量一次', doneTxt: 'Feed B：34 mΩ，PASS。兩個插座都量完了。',
+    b: '先停止輸出，再把插座端的夾子移到 Feed B 的 PE 腳；外殼端不動，用同樣的條件再量一次。',
+    done: s => { s.leads = 'B'; s.read = '34'; s.status = 'PASS'; } },
+  { t: '為什麼排在耐壓之前', f: 'wide', kind: 'q',
+    b: '安規測試的順序通常是：接地連續性 → 耐壓 → 絕緣電阻。',
+    q: '為什麼接地連續性要先做？',
+    o: [['先確認接地路徑可靠，一次側對外殼的耐壓才有意義；接地斷了，外殼在耐壓或之後的測試中可能帶電', 1, '對。所以接地連續性 FAIL 時，不要繼續做耐壓，先修好接地。最後記錄電流、時間、兩個插座的讀值和量測點，拆掉測試線。'],
+        ['只是習慣，順序不重要', 0, '順序有安全上的理由：耐壓和之後的功能測試都靠外殼可靠接地。'],
+        ['接地測試的大電流可以修復耐壓打出來的損傷', 0, '大電流不會修復絕緣，兩種測試測的是不同的東西。']],
+    done: s => { Object.assign(s, { leads: false, unplugged: false, status: 'DONE' }); } },
+];
+/* walkthroughs share one engine: steps, the item they teach, the run they animate and the closing summary */
+const TUTS = {
+  hp: { steps: HPT_STEPS, id: 'SAF-01', pill: 'Hi-Pot 逐步教學', color: '#ff4d5e', sub: 'SAF-01 · 一次側–二次側 · 加強絕緣',
+    sel0: ['xfmr', 'isolator', 'sb'], running: '高壓輸出中…不要碰 DUT', passTxt: '60 s 通過 · AC 3000 V · 2.4 mA',
+    run: s => { s.plot = wHipot({ V: 3000, mode: 'AC', ramp: 5, dwell: 60, trip: 5, leak: 2.4, chg: 0 }); },
+    scope: 'Hi-Pot 教學 · SAF-01 一次側–二次側', idle: '照右邊的步驟做；按 START 加壓後，這裡會顯示電壓和漏電流',
+    note: '漏電流隨電壓上升後持平，代表只有正常的容性電流；如果絕緣崩潰，電流會突然衝高、測試器跳脫。',
+    endEn: 'SAF-01 Hi-pot: Primary – Secondary · 3000 Vac · 60 s',
+    endTip: '<b>耐壓流程重點</b>點檢測試器 → 安全準備 → 拔電源線 → 兩側各自短接 → 接線（紅 HV、黑 RETURN）→ 設定電壓 / 跳脫 / 上升 / 持續 → 加壓 → 放電 → 記錄並量絕緣電阻。<br>安規的順序通常是：接地連續性 → 耐壓 → 絕緣電阻。',
+    practice: '到 SAF-01 自己設定一次', endNote: 'SAF-02、SAF-10、SAF-11、SAF-12 的流程一樣，只差接點、電壓和跳脫上限；去那些測項試試看，設定錯了遊戲會告訴你哪裡錯。',
+    onPractice: () => { delete tst.hp['SAF-01']; teSave(); toast('照剛剛的流程，在卡片上把耐壓測試器設定好再執行'); } },
+  gc: { steps: GCT_STEPS, id: 'SAF-04', pill: '接地連續性逐步教學', color: '#3ddc84', sub: 'SAF-04 · 保護接地 · 25 A · ≤ 0.1 Ω',
+    sel0: ['ac_inlet', 'housing'], running: '25 A 輸出中…不要拔夾子', passTxt: '120 s 通過 · 25 A · 32 mΩ（Feed A）',
+    run: s => { s.read = '32'; s.plot = wGround({ I: 25, time: 120, lim: 100, R: 32 }); },
+    scope: '接地連續性教學 · SAF-04 Feed A PE → 外殼', idle: '照右邊的步驟做；按 START 後，這裡會顯示測試電流和四線制量到的電阻',
+    note: '電流維持 25 A 時電阻平穩，代表接點牢靠；如果電阻一路往上爬，通常是螺絲鬆或壓接不良在發熱。',
+    endEn: 'SAF-04 Ground Continuity · 25 A · 120 s · ≤ 0.1 Ω',
+    endTip: '<b>接地連續性流程重點</b>點檢（歸零 + 標準電阻）→ 安全準備 → 拔電源線 → 四線制 → 插座 PE 腳 → 外殼最遠的裸金屬點 → 設定電流 / 時間 / 上限 → 量測 → 看讀值和趨勢 → 每個插座、每個可觸及金屬件都要量 → 記錄。<br>接地連續性 FAIL 時，先修好再做耐壓。',
+    practice: '到 SAF-04 看量測結果', endNote: '遊戲裡的 SAF-04 量測會直接給出兩個插座的讀值；實務上每一個可觸及的金屬件都要照這個流程量。',
+    onPractice: () => {} },
+};
+const hpt = { tut: 'hp', i: 0, done: {}, miss: {}, picked: {}, checks: {}, cfg: {}, unplugged: false, short: false, secShort: false, leads: false, read: '', status: '', running: false, t0: 0, dur: 3600, plot: null };
+const TS = () => TUTS[hpt.tut].steps;
+function hptReset() { Object.assign(hpt, { i: 0, done: {}, miss: {}, picked: {}, checks: {}, cfg: {}, unplugged: false, short: false, secShort: false, leads: false, read: '', status: '', running: false, plot: null }); }
 function hptFocus(f) {
   if (f === 'tester' && fixComps.fx_hipot) focusBox(new THREE.Box3().setFromObject(fixComps.fx_hipot.group), 9, 16);
   else if (f === 'inlet') focusPoint(new THREE.Vector3(-16.2, 1.8, -1.2), 12);
+  else if (f === 'chassis') focusPoint(new THREE.Vector3(-15.6, 1.2, 2.2), 12);
   else if (f === 'fixture') focusPoint(new THREE.Vector3(17.2, 1.8, 0.2), 11);
   else focusPoint(new THREE.Vector3(0, 1.2, 0.8), 46);
 }
-function teHpTut() {
-  if (hpt.i >= HPT_STEPS.length) hptReset();
+// open a walkthrough ('hp' hi-pot, 'gc' ground continuity); switching to another one starts it from step 1
+function teHpTut(kind = 'hp') {
+  if (hpt.tut !== kind) { hpt.tut = kind; hptReset(); }
+  if (hpt.i >= TS().length) hptReset();
   tst.view = 'hptut'; tst.part = null; tst.diag = null;
-  selIds = new Set(['xfmr', 'isolator', 'sb']); currentId = null;
+  selIds = hpt.i === 0 ? new Set(TUTS[kind].sel0) : new Set(); currentId = null;
   teShowProbes([]); renderTestInfo(); renderPanel(); teUpdateAc(); updateScopeHead();
-  hptFocus(HPT_STEPS[Math.min(hpt.i, HPT_STEPS.length - 1)].f); openPanelSheet();
+  hptFocus(TS()[Math.min(hpt.i, TS().length - 1)].f); openPanelSheet();
 }
 function hptGo(i) {
-  hpt.i = clamp(i, 0, HPT_STEPS.length);
-  selIds = hpt.i === 0 ? new Set(['xfmr', 'isolator', 'sb']) : new Set();
+  hpt.i = clamp(i, 0, TS().length);
+  selIds = hpt.i === 0 ? new Set(TUTS[hpt.tut].sel0) : new Set();
   renderTestInfo(); teUpdateAc(); updateScopeHead();
-  if (hpt.i < HPT_STEPS.length) hptFocus(HPT_STEPS[hpt.i].f); else hptFocus('wide');
+  if (hpt.i < TS().length) hptFocus(TS()[hpt.i].f); else hptFocus('wide');
   info.scrollTop = 0;
 }
-function hptComplete(i) { const st = HPT_STEPS[i]; if (hpt.done[i]) return; hpt.done[i] = true; if (st.done) st.done(hpt); teUpdateAc(); }
+function hptComplete(i) { const st = TS()[i]; if (hpt.done[i]) return; hpt.done[i] = true; if (st.done) st.done(hpt); teUpdateAc(); }
 function hpTutHTML() {
-  const N = HPT_STEPS.length, qs = HPT_STEPS.map((s, k) => k).filter(k => HPT_STEPS[k].kind === 'q');
-  const head = `<div class="ih"><span class="pill" style="background:#ff4d5e">Hi-Pot 逐步教學</span><button class="x" id="infoClose" aria-label="關閉">×</button></div>`;
+  const T = TUTS[hpt.tut], ST = T.steps, N = ST.length, qs = ST.map((s, k) => k).filter(k => ST[k].kind === 'q');
+  const head = `<div class="ih"><span class="pill" style="background:${T.color}">${T.pill}</span><button class="x" id="infoClose" aria-label="關閉">×</button></div>`;
   if (hpt.i >= N) {
     const first = qs.filter(k => !hpt.miss[k]).length;
-    return `${head}<div><h2>完成！</h2><p class="en">SAF-01 Hi-pot: Primary – Secondary · 3000 Vac · 60 s</p></div>
+    return `${head}<div><h2>完成！</h2><p class="en">${T.endEn}</p></div>
       <dl class="readouts"><div><dt>一次答對</dt><dd class="good">${first} / ${qs.length}</dd></div><div><dt>結果</dt><dd>${first === qs.length ? '可以上線了' : '再複習一次'}</dd></div></dl>
-      <div class="tipbox"><b>耐壓流程重點</b>點檢測試器 → 安全準備 → 拔電源線 → 兩側各自短接 → 接線（紅 HV、黑 RETURN）→ 設定電壓 / 跳脫 / 上升 / 持續 → 加壓 → 放電 → 記錄並量絕緣電阻。<br>安規的順序通常是：接地連續性 → 耐壓 → 絕緣電阻。</div>
-      <ol class="hpsteps">${HPT_STEPS.map((s, k) => `<li class="${hpt.miss[k] ? 'miss' : 'ok'}">${s.t}${hpt.miss[k] ? '（答錯過）' : ''}</li>`).join('')}</ol>
-      <div class="scn"><button class="btn primary" id="hptPractice">到 SAF-01 自己設定一次</button><button class="btn" id="hptRestart">重新開始教學</button></div>
-      <p class="note">SAF-02、SAF-10、SAF-11、SAF-12 的流程一樣，只差接點、電壓和跳脫上限；去那些測項試試看，設定錯了遊戲會告訴你哪裡錯。</p>`;
+      <div class="tipbox">${T.endTip}</div>
+      <ol class="hpsteps">${ST.map((s, k) => `<li class="${hpt.miss[k] ? 'miss' : 'ok'}">${s.t}${hpt.miss[k] ? '（答錯過）' : ''}</li>`).join('')}</ol>
+      <div class="scn"><button class="btn primary" id="hptPractice">${T.practice}</button><button class="btn" id="hptRestart">重新開始教學</button></div>
+      <p class="note">${T.endNote}</p>`;
   }
-  const s = HPT_STEPS[hpt.i], done = !!hpt.done[hpt.i];
+  const s = ST[hpt.i], done = !!hpt.done[hpt.i];
   let body = '';
   if (s.kind === 'q') {
     const p = hpt.picked[hpt.i];
@@ -4122,44 +4236,44 @@ function hpTutHTML() {
   } else if (s.kind === 'check') {
     body = `<div class="hpchecks">${s.c.map((t, k) => `<label class="hpchk"><input type="checkbox" data-hpt-chk="${k}" ${hpt.checks[hpt.i + ':' + k] ? 'checked' : ''}> ${t}</label>`).join('')}</div>`;
   } else if (s.kind === 'act') {
-    body = done ? `<div class="fb ok"><b>完成</b>${hpt.i === 3 ? '兩條電源線都拔掉了（3D 上的電源線消失）。' : ''}</div>` : `<button class="btn primary" id="hptAct">${s.a}</button>`;
+    body = done ? `<div class="fb ok"><b>完成</b>${s.doneTxt || ''}</div>` : `<button class="btn primary" id="hptAct">${s.a}</button>`;
   } else if (s.kind === 'run') {
-    body = hpt.running ? '<div class="tres"><span>高壓輸出中…不要碰 DUT</span><span class="verdict warn">RUN</span></div>'
-      : done ? '<div class="tres pass"><span class="mono">60 s 通過 · AC 3000 V · 2.4 mA</span><span class="verdict good">PASS</span></div>' : `<button class="btn primary hpstart" id="hptAct">${s.a}</button>`;
+    body = hpt.running ? `<div class="tres"><span>${T.running}</span><span class="verdict warn">RUN</span></div>`
+      : done ? `<div class="tres pass"><span class="mono">${T.passTxt}</span><span class="verdict good">PASS</span></div>` : `<button class="btn primary hpstart" id="hptAct">${s.a}</button>`;
   }
   return `${head}
     <div class="prog"><div class="bar"><i style="width:${hpt.i / N * 100}%"></i></div><span class="mono">步驟 ${hpt.i + 1} / ${N}</span></div>
-    <div><h2>${s.t}</h2><p class="en">SAF-01 · 一次側–二次側 · 加強絕緣</p></div>
+    <div><h2>${s.t}</h2><p class="en">${T.sub}</p></div>
     <p class="desc">${s.b}</p>${body}
     <div class="inav"><button id="hptPrev" ${hpt.i === 0 ? 'disabled' : ''}>◀ 上一步</button><span class="mono">${done || s.kind === 'info' ? '可以繼續' : '完成這一步才能繼續'}</span><button id="hptNext" ${done || s.kind === 'info' ? '' : 'disabled'}>${hpt.i === N - 1 ? '完成 ▶' : '下一步 ▶'}</button></div>`;
 }
 function hptClick(e) {
   const ob = e.target.closest('[data-hpt-opt]');
   if (ob) {
-    const k = +ob.dataset.hptOpt, s = HPT_STEPS[hpt.i]; hpt.picked[hpt.i] = k;
+    const k = +ob.dataset.hptOpt, s = TS()[hpt.i]; hpt.picked[hpt.i] = k;
     if (s.o[k][1]) hptComplete(hpt.i); else hpt.miss[hpt.i] = true;
     renderTestInfo(); return true;
   }
   const b = e.target.closest('button'); if (!b) return false;
   switch (b.id) {
-    case 'hptNext': if (HPT_STEPS[hpt.i] && HPT_STEPS[hpt.i].kind === 'info') hpt.done[hpt.i] = true; hptGo(hpt.i + 1); return true;
+    case 'hptNext': if (TS()[hpt.i] && TS()[hpt.i].kind === 'info') hpt.done[hpt.i] = true; hptGo(hpt.i + 1); return true;
     case 'hptPrev': hptGo(hpt.i - 1); return true;
     case 'hptAct':
-      if (HPT_STEPS[hpt.i].kind === 'run') { hpt.running = true; hpt.t0 = performance.now(); hpt.plot = wHipot({ V: 3000, mode: 'AC', ramp: 5, dwell: 60, trip: 5, leak: 2.4, chg: 0 }); updateScopeHead(); teUpdateAc(); }
+      if (TS()[hpt.i].kind === 'run') { hpt.running = true; hpt.t0 = performance.now(); TUTS[hpt.tut].run(hpt); updateScopeHead(); teUpdateAc(); }
       else hptComplete(hpt.i);
       renderTestInfo(); return true;
     case 'hptRestart': hptReset(); hptGo(0); return true;
-    case 'hptPractice': delete tst.hp['SAF-01']; teSave(); tst.cat = 'SAF'; teSelect('SAF-01'); toast('照剛剛的流程，在卡片上把耐壓測試器設定好再執行'); return true;
+    case 'hptPractice': { const T = TUTS[hpt.tut]; T.onPractice(); tst.cat = 'SAF'; teSelect(T.id); return true; }
   }
   return false;
 }
-// finish the tutorial's accelerated hi-pot run
+// finish the walkthrough's accelerated run
 function hptTick(now) {
   if (!hpt.running || now - hpt.t0 < hpt.dur) return;
   hpt.running = false; hpt.status = 'PASS'; hptComplete(hpt.i);
   if (tst.view === 'hptut') { renderTestInfo(); teUpdateAc(); }
 }
-// the hi-pot tester's front panel, as a form on the test card: wiring, mode, voltage, ramp, dwell, trip, and the unplug check
+// the scope front panel for OUT-04, as a form on the test card
 function scSetupHTML(it) {
   const c = tst.hp[it.id] || {}, ready = scReady(c);
   const sel = k => `<label><span>${SC_LABEL[k]}</span><select data-hp="${k}"><option value="">— 選擇 —</option>${SC_OPTS[k].map(v => `<option value="${v}" ${c[k] === v ? 'selected' : ''}>${SC_TXT[k][v]}</option>`).join('')}</select></label>`;
@@ -4167,6 +4281,7 @@ function scSetupHTML(it) {
     <div class="hpgrid">${SC_KEYS.map(sel).join('')}</div>
     <p class="note">${ready ? '設定完成。按「執行測試」量測；設定錯了，量測會被判定無效（不記錄，挑戰模式照樣扣時數）。3D 示波器的螢幕會顯示你的設定。' : '漣波很小（約 0.3% Vout），接法和示波器設定稍有不對，量到的就是雜訊而不是漣波。照測試條件把每一欄設好。'}</p></div>`;
 }
+// the hi-pot tester's front panel, as a form on the test card: wiring, mode, voltage, ramp, dwell, trip, and the unplug check
 function hpSetupHTML(it) {
   const c = tst.hp[it.id] || {}, ready = hpReady(c) && c.unplug;
   const sel = k => `<label><span>${HP_LABEL[k]}</span><select data-hp="${k}"><option value="">— 選擇 —</option>${HP_OPTS[k].map(v => `<option value="${v}" ${c[k] === v ? 'selected' : ''}>${k === 'hv' || k === 'ret' ? HP_NODES[v] : v}</option>`).join('')}</select></label>`;
@@ -4181,7 +4296,7 @@ info.addEventListener('change', e => {
   const ck = e.target.closest('[data-hpt-chk]');
   if (ck && tst.view === 'hptut') { // tutorial safety checklist: all ticked → step done
     hpt.checks[hpt.i + ':' + ck.dataset.hptChk] = ck.checked;
-    if (HPT_STEPS[hpt.i].c.every((_, k) => hpt.checks[hpt.i + ':' + k])) hptComplete(hpt.i);
+    if (TS()[hpt.i].c.every((_, k) => hpt.checks[hpt.i + ':' + k])) hptComplete(hpt.i);
     renderTestInfo(); return;
   }
   const el = e.target.closest('[data-hp]'); if (!el || !tst.sel) return;
@@ -4256,7 +4371,8 @@ info.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   switch (b.id) {
     case 'tFixAll2': teFixOverview(); break;
-    case 'tHpTut2': teHpTut(); break;
+    case 'tHpTut2': teHpTut('hp'); break;
+    case 'tGcTut2': teHpTut('gc'); break;
     case 'tRun': if (!tst.run) teStartRun(tst.sel, false); break;
     case 'tDiag': tst.diag = tst.diag ? null : tst.sel; tst.msg = null; renderTestInfo(); if (tst.diag) toast('在 3D 模型上點出最可能造成這個 FAIL 的零件'); break;
     case 'tFix': teFix(b.dataset.d.split(',')); break;
@@ -4277,7 +4393,7 @@ const TE_FONT = '600 10.5px "JetBrains Mono", monospace';
 function drawTest(g, w, h) {
   g.font = TE_FONT;
   if (tst.view === 'hptut') {
-    if (!hpt.plot) { g.fillStyle = 'rgba(200,215,230,.5)'; g.textAlign = 'center'; g.fillText('照右邊的步驟做；按 START 加壓後，這裡會顯示電壓和漏電流', w / 2, h / 2); g.textAlign = 'left'; return; }
+    if (!hpt.plot) { g.fillStyle = 'rgba(200,215,230,.5)'; g.textAlign = 'center'; g.fillText(TUTS[hpt.tut].idle, w / 2, h / 2); g.textAlign = 'left'; return; }
     tePlotLanes(g, w, h, hpt.plot, hpt.running ? clamp((performance.now() - hpt.t0) / hpt.dur, 0, 1) : 1); return;
   }
   const it = TE && tst.sel && TE.byId[tst.sel];
@@ -4538,10 +4654,10 @@ function updateScopeHead() {
     $('#scopeLegend').innerHTML = w.ch.map(c => `<span><i style="background:${c.c}"></i>${c.n}${c.v ? ` · ${c.v}` : ''}</span>`).join('');
     $('#scopeNote').textContent = w.note;
   } else if (mode === 'test' && tst.view === 'hptut') {
-    $('#scopeTitle').textContent = 'Hi-Pot 教學 · SAF-01 一次側–二次側';
+    $('#scopeTitle').textContent = TUTS[hpt.tut].scope;
     $('#scopeDiv').textContent = hpt.plot ? `${hpt.plot.tdiv} · 加速播放` : '';
     $('#scopeLegend').innerHTML = hpt.plot ? hpt.plot.lanes.map(l => `<span><i style="background:${l.c}"></i>${l.n}</span>`).join('') : '';
-    $('#scopeNote').textContent = '漏電流隨電壓上升後持平，代表只有正常的容性電流；如果絕緣崩潰，電流會突然衝高、測試器跳脫。';
+    $('#scopeNote').textContent = TUTS[hpt.tut].note;
   } else if (mode === 'test') {
     const it = TE && tst.sel && TE.byId[tst.sel];
     const r = it && (tst.run && tst.run.id === it.id && tst.run.k === tst.cur ? tst.run.r : teS().res[it.id]);
