@@ -206,6 +206,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 .pick b{font:700 18px/1.15 var(--f-display)}
 .pick span{font-size:12.5px;color:var(--muted);line-height:1.55}
 .pick .flowline{margin-top:2px}
+.pick .hqtag{align-self:flex-start;font-style:normal;font-size:11.5px;font-weight:600;color:#ffcf85;border:1px solid rgba(255,181,71,.45);background:rgba(255,181,71,.1);border-radius:999px;padding:1px 8px}
 .flowline{display:flex;flex-wrap:wrap;align-items:center;gap:3px;font:500 10.5px var(--f-mono);color:var(--muted)}
 .flowline b{font:600 10.5px var(--f-mono);padding:2px 5px;border-radius:3px;color:#0c1117}
 #glbPill{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:25;padding:7px 14px;border-radius:999px;background:rgba(12,17,23,.86);border:1px solid rgba(255,255,255,.14);font:500 12.5px var(--f-mono);color:var(--muted);pointer-events:none}
@@ -343,7 +344,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
       <div class="pick">
         <button data-pick="crps12"><b>3 kW · 12 V</b><span>1U CRPS 外形，雙 AC 輸入、內建 ATS，金手指輸出 12 V。</span>
           <span class="flowline"><b style="background:#ffb547">AC×2</b>→<b style="background:#ffb547">ATS</b>→<b style="background:#ff8a3d">整流</b>→<b style="background:#ff6b3d">PFC</b>→<b style="background:#b48cff">LLC</b>→<b style="background:#2fd4b5">12 V</b></span></button>
-        <button data-pick="dc52"><b>4.4 kW · 52 V</b><span>資料中心 48 V 級機櫃用。雙 AC 輸入 + ATS、無橋圖騰柱 PFC、雙相 LLC，輸出接 52 V 匯流排與電池備援。</span>
+        <button data-pick="dc52"><b>4.4 kW · 52 V</b><i class="hqtag">Blender 高細節模型</i><span>資料中心 48 V 級機櫃用。雙 AC 輸入 + ATS、無橋圖騰柱 PFC、雙相 LLC，輸出接 52 V 匯流排與電池備援。</span>
           <span class="flowline"><b style="background:#ffb547">AC×2</b>→<b style="background:#ffb547">ATS</b>→<b style="background:#ff6b3d">圖騰柱 PFC</b>→<b style="background:#b48cff">LLC×2</b>→<b style="background:#2fd4b5">52 V</b>→<b style="background:#5aa9ff">BBU</b></span></button>
         <button data-pick="bbu"><b>BBU 電池備援</b><span>掛在 52 V 匯流排上的鋰電池備援單元。AC 斷電時放電撐住機櫃，平時從匯流排充電。</span>
           <span class="flowline"><b style="background:#8bd17c">電芯 14S8P</b>→<b style="background:#8bd17c">BMS</b>→<b style="background:#b48cff">雙向 DC-DC</b>⇄<b style="background:#2fd4b5">52 V</b></span></button>
@@ -468,7 +469,7 @@ try { if (localStorage.getItem('psu_quality') === 'std') quality = 'std'; } catc
 const gltfLoader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/'));
 // load the model's images through <img> (blob: URLs), which more sandboxes allow than fetch()
 gltfLoader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'img_textures' }; });
-const glbDone = {}, glbReq = {};   // key -> gltf (or null if it failed); key -> Promise
+const glbDone = {}, glbReq = {}, glbErr = {};   // key -> gltf (or null if it failed); key -> Promise; key -> why it failed
 let glbPending = null;
 const wantGlb = m => quality === 'high' && !!(m && m.glb);
 function glbProgress(f) {
@@ -489,14 +490,37 @@ function fetchGlb(key) {
   const url = file && ((window.PSU_ASSETS || {})[file] || file);   // a host may serve the file elsewhere (claude.ai artifact assets)
   if (!url) return Promise.resolve(null);
   return glbReq[key] || (glbReq[key] = new Promise(res => gltfLoader.load(url,
-    g => loadStudioEnv().then(() => { glbDone[key] = g; res(g); }),
+    g => loadStudioEnv().then(() => {
+      glbDone[key] = g; res(g);
+      // it arrived after the page gave up waiting and built the simple model: swap it in now
+      if (ROOT && M.key === key && wantGlb(M) && !builtHq && !glbPending) {
+        $('#glbPill').hidden = true; loadModel(key); toast('高細節模型下載完成，已換上 Blender 模型');
+      }
+    }),
     e => { if (e.lengthComputable && e.total) glbProgress(e.loaded / e.total); },
-    err => { console.warn('High-quality model not available, using the built-in one:', url, err); glbDone[key] = null; res(null); })));
+    err => {
+      console.warn('High-quality model not available, using the built-in one:', url, err);
+      glbErr[key] = (err && (err.message || err.type)) || String(err); glbDone[key] = null; res(null);
+      if ((!ROOT || M.key === key) && quality === 'high') { $('#glbPill').hidden = true; toast('高細節模型載入失敗，先用簡化模型（' + glbErr[key] + '）', 8000); }
+      updateQualityBtn();
+    })));
+}
+// the button says which model is on screen, and why it is not the high-detail one
+let builtHq = false;   // is the model on screen the Blender one?
+function updateQualityBtn() {
+  const b = $('#tQuality'), hq = !!ROOT && builtHq;
+  let t = '畫質：標準', why = '內建簡化模型';
+  if (quality === 'high') {
+    if (hq) { t = '畫質：高'; why = 'Blender 製作的高細節模型'; }
+    else if (!M.glb) { t = '畫質：高（此機種未提供）'; why = '這個機種還沒有高細節模型，目前只有 4.4 kW · 52 V 有；先顯示簡化模型'; }
+    else if (M.key in glbDone) { t = '畫質：高（載入失敗）'; why = '高細節模型載入失敗，先顯示簡化模型：' + (glbErr[M.key] || ''); }
+    else { t = '畫質：高（下載中）'; why = '高細節模型下載中，先顯示簡化模型'; }
+  }
+  b.textContent = t; b.title = why + '。點一下切換「高 / 標準」。'; b.setAttribute('aria-pressed', hq ? 'true' : 'false');
 }
 function applyQuality() {
   const s = quality === 'high' ? 4096 : 2048;
   if (key.shadow.mapSize.x !== s) { key.shadow.mapSize.set(s, s); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } }
-  $('#tQuality').textContent = quality === 'high' ? '畫質：高' : '畫質：標準';
 }
 applyQuality();
 
@@ -1881,8 +1905,10 @@ function buildModel() {
   STAGES = M.stages; STAGE_COLORS = M.stageColors; stageCol = STAGE_COLORS.map(c => new THREE.Color(c));
   const hq = wantGlb(M) && !!glbDone[M.key];
   if (hq) buildFromGlb(glbDone[M.key]); else M.build();
+  builtHq = hq;
   scene.environment = hq && studioEnv ? studioEnv : roomEnv;   // the Blender models are tuned for the studio light
   hemi.intensity = hq ? 0.45 : 0.7;
+  updateQualityBtn();
   for (const id in comps) {
     const cp = comps[id];
     cp.group.traverse(o => { if (o.isMesh) { o.userData.comp = id; o.userData.baseE = o.material.emissive.clone(); o.userData.baseI = o.material.emissiveIntensity; cp.meshes.push(o); } });
@@ -4667,8 +4693,8 @@ $('#tQuality').onclick = () => {
   quality = quality === 'high' ? 'std' : 'high';
   try { localStorage.setItem('psu_quality', quality); } catch (e) {}
   applyQuality();
-  if (M.glb) loadModel(M.key);
-  toast(quality === 'high' ? '畫質：高（Blender 製作的高細節模型）' : '畫質：標準（內建簡化模型，較省效能）');
+  if (M.glb) loadModel(M.key); else updateQualityBtn();
+  toast(quality === 'std' ? '畫質：標準（內建簡化模型，較省效能）' : M.glb ? '畫質：高（Blender 製作的高細節模型）' : '這個機種還沒有高細節模型，目前只有 4.4 kW · 52 V 有，換到那個機種就看得到');
 };
 // selected parts always show their detail labels; labelMode 2 shows every detail label
 function applyLabels() {
@@ -5103,6 +5129,8 @@ resize();
 camera.position.copy(homePos());
 window.__psuReady = true;
 $('#loading').hidden = true;
+// still downloading after the wait: say so, and fetchGlb swaps the model in when it arrives
+if (wantGlb(M) && !(M.key in glbDone)) { $('#glbPill').textContent = '載入高品質模型…'; $('#glbPill').hidden = false; }
 requestAnimationFrame(loop);
 for (const k in MODELS) if (wantGlb(MODELS[k])) fetchGlb(k);   // fetch the other high-quality models in the background
 if (/[?&]debug/.test(location.search)) window.__psu = { THREE, renderer, scene, camera, controls, get comps() { return comps; }, get M() { return M; }, get coverGroup() { return coverGroup; }, get fanBlades() { return fanBlades; }, get leds() { return leds; }, get relayLed() { return relayLed; }, setLed, loadModel, setCover: v => setCover(v) };
