@@ -210,6 +210,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 .flowline{display:flex;flex-wrap:wrap;align-items:center;gap:3px;font:500 10.5px var(--f-mono);color:var(--muted)}
 .flowline b{font:600 10.5px var(--f-mono);padding:2px 5px;border-radius:3px;color:#0c1117}
 #glbPill{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:25;padding:7px 14px;border-radius:999px;background:rgba(12,17,23,.86);border:1px solid rgba(255,255,255,.14);font:500 12.5px var(--f-mono);color:var(--muted);pointer-events:none}
+#glbPill.err{pointer-events:auto;cursor:pointer;color:#ffc2b5;border-color:rgba(255,107,61,.55);border-radius:10px;width:max-content;max-width:calc(100% - 32px);white-space:normal;text-align:center;line-height:1.5}
 #loading{position:absolute;inset:0;display:grid;place-items:center;z-index:30;background:var(--bg);font:500 14px var(--f-mono);color:var(--muted);padding:16px;text-align:center}
 
 /* TE test bench */
@@ -474,7 +475,7 @@ let glbPending = null;
 const wantGlb = m => quality === 'high' && !!(m && m.glb);
 function glbProgress(f) {
   const t = `載入高品質模型… ${Math.round(f * 100)}%`;
-  if (!$('#glbPill').hidden) $('#glbPill').textContent = t;
+  if (!$('#glbPill').hidden && $('#glbPill').className !== 'err') $('#glbPill').textContent = t;
   if (!$('#loading').hidden) $('#loading').textContent = t;
 }
 const roomEnv = scene.environment;
@@ -488,8 +489,9 @@ function loadStudioEnv() {
 // Hosts that serve no .glb (the claude.ai artifact) map the file in window.PSU_ASSETS to
 // { url, b64: true, size }: a .json file holding { data: <the GLB as base64> } (tools/build_artifact.ps1)
 async function fetchB64Glb(url, size) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url} responded with ${r.status}`);
+  let r;
+  try { r = await fetch(url); } catch (e) { throw new Error(`下載 ${url}：${e.message}`); }
+  if (!r.ok) throw new Error(`下載 ${url}：HTTP ${r.status}`);
   if (!r.body) return fetchB64Parse(new Uint8Array(await r.arrayBuffer()));
   const rd = r.body.getReader(), parts = [];
   let n = 0;
@@ -501,7 +503,7 @@ async function fetchB64Glb(url, size) {
   }
   const all = new Uint8Array(n);
   for (let i = 0, o = 0; i < parts.length; o += parts[i].length, i++) all.set(parts[i], o);
-  return fetchB64Parse(all);
+  try { return fetchB64Parse(all); } catch (e) { throw new Error(`解碼 ${n} bytes：${e.message}`); }
 }
 function fetchB64Parse(all) {
   const s = atob(JSON.parse(new TextDecoder().decode(all)).data), buf = new Uint8Array(s.length);
@@ -514,7 +516,7 @@ function fetchGlb(key) {
   const alt = (window.PSU_ASSETS || {})[file], url = alt ? alt.url || alt : file;
   return glbReq[key] || (glbReq[key] = new Promise(res => {
     const ok = g => loadStudioEnv().then(() => {
-      glbDone[key] = g; res(g);
+      glbDone[key] = g; res(g); updateQualityBtn();
       // it arrived after the page gave up waiting and built the simple model: swap it in now
       if (ROOT && M.key === key && wantGlb(M) && !builtHq && !glbPending) {
         $('#glbPill').hidden = true; loadModel(key); toast('高細節模型下載完成，已換上 Blender 模型');
@@ -523,12 +525,20 @@ function fetchGlb(key) {
     const fail = err => {
       console.warn('High-quality model not available, using the built-in one:', url, err);
       glbErr[key] = (err && (err.message || err.type)) || String(err); glbDone[key] = null; res(null);
-      if ((!ROOT || M.key === key) && quality === 'high') { $('#glbPill').hidden = true; toast('高細節模型載入失敗，先用簡化模型（' + glbErr[key] + '）', 8000); }
+      if ((!ROOT || M.key === key) && quality === 'high') glbFailNote(glbErr[key], alt && alt.b64 ? [url, 'models/studio_env.png'] : []);
       updateQualityBtn();
     };
-    if (alt && alt.b64) fetchB64Glb(url, alt.size).then(buf => gltfLoader.parse(buf, '', ok, fail)).catch(fail);
+    if (alt && alt.b64) fetchB64Glb(url, alt.size).then(buf => gltfLoader.parse(buf, '', ok, e => fail(new Error('解析：' + ((e && e.message) || e))))).catch(fail);
     else gltfLoader.load(url, ok, e => { if (e.lengthComputable && e.total) glbProgress(e.loaded / e.total); }, fail);
   }));
+}
+// a failed load stays on screen (above the start screen too) until clicked, with what each file request gave
+function glbFailNote(msg, probe) {
+  const p = $('#glbPill');
+  p.className = 'err'; p.hidden = false; p.onclick = () => { p.hidden = true; p.className = ''; };
+  p.textContent = `高細節模型載入失敗，先用簡化模型：${msg}（頁面 ${location.pathname}）`;
+  if (probe.length) Promise.all(probe.map(u => fetch(u, { method: 'HEAD' }).then(r => `${u} → ${r.status}`, e => `${u} → ${e.message}`)))
+    .then(rs => { if (p.className === 'err') p.textContent += ' ｜ 檢查：' + rs.join('，'); });
 }
 // the button says which model is on screen, and why it is not the high-detail one
 let builtHq = false;   // is the model on screen the Blender one?
@@ -542,6 +552,11 @@ function updateQualityBtn() {
     else { t = '畫質：高（下載中）'; why = '高細節模型下載中，先顯示簡化模型'; }
   }
   b.textContent = t; b.title = why + '。點一下切換「高 / 標準」。'; b.setAttribute('aria-pressed', hq ? 'true' : 'false');
+  // the start screen's model cards say the same about their high-detail model
+  document.querySelectorAll('[data-pick] .hqtag').forEach(tag => {
+    const k = tag.parentElement.dataset.pick;
+    tag.textContent = 'Blender 高細節模型' + (quality !== 'high' ? '（畫質：標準）' : glbDone[k] ? ' · 已載入' : k in glbDone ? ' · 載入失敗' : ' · 下載中');
+  });
 }
 function applyQuality() {
   const s = quality === 'high' ? 4096 : 2048;
@@ -4775,11 +4790,11 @@ function loadModel(key, { fromIntro = false } = {}) {
   const next = MODELS[key] || MODEL_A;
   if (wantGlb(next) && !(next.key in glbDone) && ROOT) {
     // keep showing the current model while the high-quality one downloads
-    glbPending = next.key; $("#glbPill").textContent = "載入高品質模型…"; $("#glbPill").hidden = false;
-    fetchGlb(next.key).then(() => { if (glbPending !== next.key) return; glbPending = null; $("#glbPill").hidden = true; loadModel(next.key, { fromIntro }); });
+    glbPending = next.key; $("#glbPill").className = ""; $("#glbPill").textContent = "載入高品質模型…"; $("#glbPill").hidden = false;
+    fetchGlb(next.key).then(() => { if (glbPending !== next.key) return; glbPending = null; loadModel(next.key, { fromIntro }); });
     return;
   }
-  glbPending = null; $("#glbPill").hidden = true;
+  glbPending = null; if ($("#glbPill").className !== "err") $("#glbPill").hidden = true;
   M = next;
   buildModel();
   loadVisited();
