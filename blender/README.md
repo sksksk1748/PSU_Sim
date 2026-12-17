@@ -19,6 +19,7 @@
 | `renders/` | EEVEE 預覽圖 |
 | `../models/dc52.glb` | 網頁載入的模型（Draco 壓縮） |
 | `make_env.py` | 產生 `../models/studio_env.png`：網頁「畫質：高」用的攝影棚環境光，取自 Blender 內附的 studio HDRI（CC0，Poly Haven），存成 RGBM 編碼的 PNG |
+| `../tools/build_artifact.ps1` | 產生 claude.ai artifact 版用的檔案（放在 `.artifact/`，不進 git）。artifact 不能提供 `.glb` 檔，也不能從其他網站下載 Draco 解碼器，所以它會從 `.blend` 重新匯出沒壓縮的 GLB，轉成 base64 存成 `models/dc52_glb.json` |
 
 ## 自己修改模型
 
@@ -32,6 +33,7 @@
      & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b blender\dc52.blend --python blender\export_glb.py
      ```
 4. 重新整理網頁就會看到新的 `models/dc52.glb`。
+   要更新 claude.ai 的 artifact 版，再執行 `tools\build_artifact.ps1`，把 `.artifact/` 裡的檔案發布上去。
 
 手動改過 `.blend` 之後，就以 `.blend` 為準。**不要再執行 `build.ps1`**，它會用腳本重新產生 `.blend`，覆蓋手動的修改。
 

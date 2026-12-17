@@ -485,25 +485,50 @@ function loadStudioEnv() {
     t.mapping = THREE.EquirectangularReflectionMapping; studioEnv = pmrem.fromEquirectangular(t).texture; t.dispose(); res(studioEnv);
   }, undefined, () => res(null))));
 }
+// Hosts that serve no .glb (the claude.ai artifact) map the file in window.PSU_ASSETS to
+// { url, b64: true, size }: a .json file holding { data: <the GLB as base64> } (tools/build_artifact.ps1)
+async function fetchB64Glb(url, size) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url} responded with ${r.status}`);
+  if (!r.body) return fetchB64Parse(new Uint8Array(await r.arrayBuffer()));
+  const rd = r.body.getReader(), parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    parts.push(value); n += value.length;
+    if (size) glbProgress(Math.min(n / size, 0.99));
+  }
+  const all = new Uint8Array(n);
+  for (let i = 0, o = 0; i < parts.length; o += parts[i].length, i++) all.set(parts[i], o);
+  return fetchB64Parse(all);
+}
+function fetchB64Parse(all) {
+  const s = atob(JSON.parse(new TextDecoder().decode(all)).data), buf = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) buf[i] = s.charCodeAt(i);
+  return buf.buffer;
+}
 function fetchGlb(key) {
   const file = MODELS[key] && MODELS[key].glb;
-  const url = file && ((window.PSU_ASSETS || {})[file] || file);   // a host may serve the file elsewhere (claude.ai artifact assets)
-  if (!url) return Promise.resolve(null);
-  return glbReq[key] || (glbReq[key] = new Promise(res => gltfLoader.load(url,
-    g => loadStudioEnv().then(() => {
+  if (!file) return Promise.resolve(null);
+  const alt = (window.PSU_ASSETS || {})[file], url = alt ? alt.url || alt : file;
+  return glbReq[key] || (glbReq[key] = new Promise(res => {
+    const ok = g => loadStudioEnv().then(() => {
       glbDone[key] = g; res(g);
       // it arrived after the page gave up waiting and built the simple model: swap it in now
       if (ROOT && M.key === key && wantGlb(M) && !builtHq && !glbPending) {
         $('#glbPill').hidden = true; loadModel(key); toast('高細節模型下載完成，已換上 Blender 模型');
       }
-    }),
-    e => { if (e.lengthComputable && e.total) glbProgress(e.loaded / e.total); },
-    err => {
+    });
+    const fail = err => {
       console.warn('High-quality model not available, using the built-in one:', url, err);
       glbErr[key] = (err && (err.message || err.type)) || String(err); glbDone[key] = null; res(null);
       if ((!ROOT || M.key === key) && quality === 'high') { $('#glbPill').hidden = true; toast('高細節模型載入失敗，先用簡化模型（' + glbErr[key] + '）', 8000); }
       updateQualityBtn();
-    })));
+    };
+    if (alt && alt.b64) fetchB64Glb(url, alt.size).then(buf => gltfLoader.parse(buf, '', ok, fail)).catch(fail);
+    else gltfLoader.load(url, ok, e => { if (e.lengthComputable && e.total) glbProgress(e.loaded / e.total); }, fail);
+  }));
 }
 // the button says which model is on screen, and why it is not the high-detail one
 let builtHq = false;   // is the model on screen the Blender one?
