@@ -1,4 +1,5 @@
 <title>伺服器電源拆解室</title>
+<meta name="claude:search" content="伺服器電源 (PSU) 與電池備援單元 (BBU) 的 3D 拆解教學模型：可以點選零件看說明，觀察能量流、ATS 掉電切換與韌體更新，並在 TE 測試台上做耐壓、接地連續性與漣波量測。深色工作台加 ESD 防靜電墊的實驗室風格，類似電子產品拆解圖或電源實驗室模擬器。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;500;700&display=swap">
@@ -207,6 +208,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 .pick .flowline{margin-top:2px}
 .flowline{display:flex;flex-wrap:wrap;align-items:center;gap:3px;font:500 10.5px var(--f-mono);color:var(--muted)}
 .flowline b{font:600 10.5px var(--f-mono);padding:2px 5px;border-radius:3px;color:#0c1117}
+#glbPill{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:25;padding:7px 14px;border-radius:999px;background:rgba(12,17,23,.86);border:1px solid rgba(255,255,255,.14);font:500 12.5px var(--f-mono);color:var(--muted);pointer-events:none}
 #loading{position:absolute;inset:0;display:grid;place-items:center;z-index:30;background:var(--bg);font:500 14px var(--f-mono);color:var(--muted);padding:16px;text-align:center}
 
 /* TE test bench */
@@ -315,6 +317,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
       <button id="tExplode" aria-pressed="false">爆炸圖</button>
       <button id="tZones" aria-pressed="false">一次側 / 二次側</button>
       <button id="tLabels" aria-pressed="false">標籤：關</button>
+      <button id="tQuality" title="高：Blender 製作的高細節模型；標準：內建簡化模型，適合較弱的電腦或手機">畫質：高</button>
       <button id="tReset">重置視角</button>
     </div>
   </header>
@@ -355,6 +358,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
     </div>
   </div>
   <div id="loading">載入 3D 引擎中…</div>
+  <div id="glbPill" hidden>載入高品質模型…</div>
 </div>
 
 <script>
@@ -371,6 +375,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { RGBMLoader } from 'three/addons/loaders/RGBMLoader.js';
 
 const $ = s => document.querySelector(s);
 const TAU = Math.PI * 2;
@@ -436,7 +443,8 @@ controls.minDistance = 4;
 controls.maxDistance = 75;
 controls.maxPolarAngle = Math.PI * 0.49;
 
-scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x1a222c, 0.7));
+const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x1a222c, 0.7);
+scene.add(hemi);
 const key = new THREE.DirectionalLight(0xffffff, 2.3);
 key.position.set(-12, 26, 14);
 key.castShadow = true;
@@ -448,6 +456,49 @@ scene.add(key);
 const rim = new THREE.DirectionalLight(0x9db8ff, 0.7);
 rim.position.set(16, 10, -16);
 scene.add(rim);
+
+/* ================= HIGH-QUALITY MODELS (made in Blender, see blender/) =================
+   A model with a `glb` field is loaded from that file when quality is 'high'; its nodes follow
+   a naming contract (part__<id>, cover, fanblades, led__N, relayled__A/B, materials pcb_silk /
+   sticker) and use the same coordinates as the built-in model, so everything else is shared.
+   If the file can't be loaded (offline, file://), the built-in model is used. */
+let quality = 'high';
+try { if (localStorage.getItem('psu_quality') === 'std') quality = 'std'; } catch (e) {}
+// models/*.glb may be Draco-compressed (GitHub Pages) or not (hosts that block fetches to other sites)
+const gltfLoader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/'));
+// load the model's images through <img> (blob: URLs), which more sandboxes allow than fetch()
+gltfLoader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'img_textures' }; });
+const glbDone = {}, glbReq = {};   // key -> gltf (or null if it failed); key -> Promise
+let glbPending = null;
+const wantGlb = m => quality === 'high' && !!(m && m.glb);
+function glbProgress(f) {
+  const t = `載入高品質模型… ${Math.round(f * 100)}%`;
+  if (!$('#glbPill').hidden) $('#glbPill').textContent = t;
+  if (!$('#loading').hidden) $('#loading').textContent = t;
+}
+const roomEnv = scene.environment;
+let studioEnv = null, studioEnvReq = null;
+// Blender's bundled studio HDRI (CC0, Poly Haven) as an RGBM PNG (blender/make_env.py): the light the Blender previews use
+function loadStudioEnv() {
+  return studioEnvReq || (studioEnvReq = new Promise(res => new RGBMLoader().setMaxRange(64).load('models/studio_env.png', t => {
+    t.mapping = THREE.EquirectangularReflectionMapping; studioEnv = pmrem.fromEquirectangular(t).texture; t.dispose(); res(studioEnv);
+  }, undefined, () => res(null))));
+}
+function fetchGlb(key) {
+  const file = MODELS[key] && MODELS[key].glb;
+  const url = file && ((window.PSU_ASSETS || {})[file] || file);   // a host may serve the file elsewhere (claude.ai artifact assets)
+  if (!url) return Promise.resolve(null);
+  return glbReq[key] || (glbReq[key] = new Promise(res => gltfLoader.load(url,
+    g => loadStudioEnv().then(() => { glbDone[key] = g; res(g); }),
+    e => { if (e.lengthComputable && e.total) glbProgress(e.loaded / e.total); },
+    err => { console.warn('High-quality model not available, using the built-in one:', url, err); glbDone[key] = null; res(null); })));
+}
+function applyQuality() {
+  const s = quality === 'high' ? 4096 : 2048;
+  if (key.shadow.mapSize.x !== s) { key.shadow.mapSize.set(s, s); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } }
+  $('#tQuality').textContent = quality === 'high' ? '畫質：高' : '畫質：標準';
+}
+applyQuality();
 
 /* ================= TEXTURES ================= */
 function canvasTex(w, h, draw, repeat) {
@@ -1062,7 +1113,7 @@ const MODEL_A = {
    MODEL B — 4.4 kW 52 V data-center PSU (generic, 48 V-class rack)
    ================================================================ */
 const MODEL_B = {
-  key: 'dc52', simKind: 'bbu', simTab: '掉電模擬', zoneBtn: '一次側 / 二次側', busLabel: true,
+  key: 'dc52', glb: 'models/dc52.glb', simKind: 'bbu', simTab: '掉電模擬', zoneBtn: '一次側 / 二次側', busLabel: true,
   legend: [['#ffb547', '交流 AC'], ['#ff6b3d', 'PFC 級'], ['#ff4d4d', '400 V 直流'], ['#b48cff', '高頻交流'], ['#2fd4b5', '52 V 低壓直流']],
   eyebrow: 'Data Center PSU · 4.4 kW 52 V 教學模型',
   storeKey: 'psu-lab-visited-dc52',
@@ -1771,13 +1822,67 @@ function disposeRoot() {
   scene.remove(ROOT); ROOT = null;
 }
 
+/* Build the current model from its Blender GLB: every part__<id> node becomes the begin(id) group,
+   meshes are flattened into it (world transforms kept) with their own material copies, and the
+   named nodes are wired to the cover / fan / LED handles the rest of the app animates. */
+function buildFromGlb(gltf) {
+  const src = gltf.scene.clone(true);
+  src.updateMatrixWorld(true);
+  coverGroup = null; fanBlades = null;
+  const tex = {};
+  if (M.pcb) tex.pcb_silk = makePcbTex(M.pcb);
+  if (M.sticker) tex.sticker = makeSticker(M.sticker);
+  for (const k in tex) tex[k].flipY = false;   // glTF UV convention
+  const meshOf = n => { if (!n) return null; if (n.isMesh) return n; let r = null; n.traverse(o => { if (!r && o.isMesh) r = o; }); return r; };
+  const ledMesh = [0, 1, 2].map(i => meshOf(src.getObjectByName('led__' + i)));
+  const relayMesh = { A: meshOf(src.getObjectByName('relayled__A')), B: meshOf(src.getObjectByName('relayled__B')) };
+  const take = (o, grp) => {
+    const m = o.material = o.material.clone();
+    if (tex[m.name]) { m.map = tex[m.name]; m.color.set(0xffffff); }
+    m.envMapIntensity = m.metalness > 0.5 ? 0.8 : 0.45;   // no specular occlusion in the browser: keep reflections in check
+    const flat = m.name === 'pcb_silk' || m.name === 'sticker' || m.name.startsWith('prints_');
+    o.castShadow = !flat; o.receiveShadow = true;
+    grp.attach(o);
+  };
+  const meshesUnder = n => { const out = []; n.traverse(o => { if (o.isMesh) out.push(o); }); return out; };
+  const parts = [];
+  // a part node can itself carry a mesh (the exporter folds GPU instances into it); instance
+  // children are named part__<id>.N (part__<id>N here), which DEF does not know
+  src.traverse(o => { if (/^part__/.test(o.name) && DEF[o.name.slice(6)]) parts.push(o); });
+  for (const pn of parts) {
+    const id = pn.name.slice(6);
+    const g = begin(id);
+    g.updateMatrixWorld(true);
+    const cov = pn.getObjectByName('cover');
+    if (cov) {
+      coverGroup = new THREE.Group(); g.add(coverGroup); coverGroup.updateMatrixWorld(true);
+      for (const o of meshesUnder(cov)) { take(o, coverGroup); o.material.transparent = true; o.userData.cover = true; }
+      cov.removeFromParent();
+    }
+    const fan = pn.getObjectByName('fanblades');
+    if (fan) {
+      fanBlades = new THREE.Group(); fan.getWorldPosition(fanBlades.position); g.add(fanBlades); fanBlades.updateMatrixWorld(true);
+      for (const o of meshesUnder(fan)) take(o, fanBlades);
+      fan.removeFromParent();
+    }
+    for (const o of meshesUnder(pn)) take(o, g);
+  }
+  leds = ledMesh.filter(Boolean);
+  for (const k of ['A', 'B']) if (relayMesh[k]) relayLed[k] = relayMesh[k];
+  if (!coverGroup) { coverGroup = new THREE.Group(); ROOT.add(coverGroup); }
+  if (!fanBlades) { fanBlades = new THREE.Group(); ROOT.add(fanBlades); }
+}
+
 function buildModel() {
   disposeRoot();
   ROOT = new THREE.Group(); scene.add(ROOT);
   comps = {}; relayLed = {}; leds = []; busLabel = null; cellCaps = null; socLeds = []; socLabel = null;
   DEFS = M.defs; DEF = Object.fromEntries(DEFS.map(d => [d.id, d]));
   STAGES = M.stages; STAGE_COLORS = M.stageColors; stageCol = STAGE_COLORS.map(c => new THREE.Color(c));
-  M.build();
+  const hq = wantGlb(M) && !!glbDone[M.key];
+  if (hq) buildFromGlb(glbDone[M.key]); else M.build();
+  scene.environment = hq && studioEnv ? studioEnv : roomEnv;   // the Blender models are tuned for the studio light
+  hemi.intensity = hq ? 0.45 : 0.7;
   for (const id in comps) {
     const cp = comps[id];
     cp.group.traverse(o => { if (o.isMesh) { o.userData.comp = id; o.userData.baseE = o.material.emissive.clone(); o.userData.baseI = o.material.emissiveIntensity; cp.meshes.push(o); } });
@@ -4558,6 +4663,13 @@ $('#tLabels').onclick = () => {
   applyLabels();
 };
 $('#tReset').onclick = () => flyTo(homePos(), HOME_T);
+$('#tQuality').onclick = () => {
+  quality = quality === 'high' ? 'std' : 'high';
+  try { localStorage.setItem('psu_quality', quality); } catch (e) {}
+  applyQuality();
+  if (M.glb) loadModel(M.key);
+  toast(quality === 'high' ? '畫質：高（Blender 製作的高細節模型）' : '畫質：標準（內建簡化模型，較省效能）');
+};
 // selected parts always show their detail labels; labelMode 2 shows every detail label
 function applyLabels() {
   const q = mode === 'quiz';
@@ -4609,7 +4721,15 @@ function setMode(m) {
 }
 
 function loadModel(key, { fromIntro = false } = {}) {
-  M = MODELS[key] || MODEL_A;
+  const next = MODELS[key] || MODEL_A;
+  if (wantGlb(next) && !(next.key in glbDone) && ROOT) {
+    // keep showing the current model while the high-quality one downloads
+    glbPending = next.key; $("#glbPill").textContent = "載入高品質模型…"; $("#glbPill").hidden = false;
+    fetchGlb(next.key).then(() => { if (glbPending !== next.key) return; glbPending = null; $("#glbPill").hidden = true; loadModel(next.key, { fromIntro }); });
+    return;
+  }
+  glbPending = null; $("#glbPill").hidden = true;
+  M = next;
   buildModel();
   loadVisited();
   flowStage = Math.min(flowStage, STAGES.length - 1);
@@ -4973,10 +5093,17 @@ function loop(now) {
 
 /* ================= INIT ================= */
 const initKey = MODELS[location.hash.slice(1)] ? location.hash.slice(1) : 'crps12';
+window.__psuReady = true;   // the engine is up; what follows may still wait for a model file
+if (wantGlb(MODELS[initKey])) {
+  $('#loading').textContent = '載入高品質模型…';
+  await Promise.race([fetchGlb(initKey), new Promise(r => setTimeout(r, 20000))]);
+}
 loadModel(initKey, { fromIntro: true });
 resize();
 camera.position.copy(homePos());
 window.__psuReady = true;
 $('#loading').hidden = true;
 requestAnimationFrame(loop);
+for (const k in MODELS) if (wantGlb(MODELS[k])) fetchGlb(k);   // fetch the other high-quality models in the background
+if (/[?&]debug/.test(location.search)) window.__psu = { THREE, renderer, scene, camera, controls, get comps() { return comps; }, get M() { return M; }, get coverGroup() { return coverGroup; }, get fanBlades() { return fanBlades; }, get leds() { return leds; }, get relayLed() { return relayLed; }, setLed, loadModel, setCover: v => setCover(v) };
 </script>

@@ -37,6 +37,7 @@ jobs:
             printf '\n</body>\n</html>\n'
           } > _site/index.html
           cp README.md _site/
+          cp -r models _site/
 
       - uses: actions/configure-pages@v5
 
