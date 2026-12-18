@@ -1,28 +1,34 @@
 # Blender 原始檔
 
-網頁裡「畫質：高」用的 3D 模型是在這裡用 Blender 5.3 做的。
-目前完成 **4.4 kW 52 V（dc52）**；12 V、BBU 和 TE 測試台架還是網頁內建的簡化模型。
+網頁裡「畫質：高」用的 3D 模型都是在這裡用 Blender 5.3 做的：
 
-![dc52](renders/dc52_open.jpg)
+| 模型 | Blender 檔 | 網頁模型 | 預覽 |
+|---|---|---|---|
+| 3 kW 12 V CRPS | `crps12.blend` | `../models/crps12.glb` | ![crps12](renders/crps12_open.jpg) |
+| 4.4 kW 52 V | `dc52.blend` | `../models/dc52.glb` | ![dc52](renders/dc52_open.jpg) |
+| BBU 電池備援 | `bbu.blend` | `../models/bbu.glb` | ![bbu](renders/bbu_open.jpg) |
+| TE 測試台架（52 V 用） | `bench.blend` | `../models/bench.glb` | ![bench](renders/bench_fixture.jpg) |
+
+「畫質：標準」和直接雙擊 `index.html` 開啟時，用的是網頁內建的簡化模型。
 
 ## 檔案
 
 | 檔案 | 用途 |
 |---|---|
-| `dc52.blend` | 52 V 機種的 Blender 檔，可以直接打開修改 |
-| `build_dc52.py` | 產生 `dc52.blend` 的腳本：零件位置和尺寸都和 `index.html` 的 `MODEL_B.build()` 一樣 |
+| `<model>.blend` | 各模型的 Blender 檔，可以直接打開修改 |
+| `build_<model>.py` | 產生 `<model>.blend` 的腳本，零件位置和尺寸都和 `index.html` 的簡化模型一樣：`build_crps12.py` ↔ `MODEL_A.build()`、`build_dc52.py` ↔ `MODEL_B.build()`、`build_bbu.py` ↔ `MODEL_C.build()`、`build_bench.py` ↔ `buildFixture()` |
 | `lib/core.py` | 共用工具：座標換算、材質、倒角、印字貼圖、預覽算圖、匯出 GLB |
 | `lib/parts.py` | 零件產生器：TO-247、散熱片、環形電感、變壓器、電容、IC、繼電器、C20 插座、風扇、外殼… |
 | `export_glb.py` | 把（改過的）`.blend` 匯出成網頁用的 GLB |
 | `build.ps1` | 用腳本重新產生全部 `.blend`、GLB 和預覽圖 |
-| `textures/` | 從網頁匯出的 PCB 絲印和上蓋貼紙，只給 Blender 預覽用 |
+| `textures/` | 從網頁匯出的 PCB 絲印、上蓋貼紙、治具板絲印和儀器螢幕畫面，只給 Blender 預覽用 |
 | `renders/` | EEVEE 預覽圖 |
-| `../models/dc52.glb` | 網頁載入的模型（Draco 壓縮） |
-| `../tools/build_artifact.ps1` | 產生 claude.ai artifact 版用的檔案（放在 `.artifact/`，不進 git）。artifact 不能提供 `.glb` 檔，也不能從其他網站下載 Draco 解碼器，所以它會從 `.blend` 重新匯出沒壓縮的 GLB，轉成 base64 存成 `models/dc52_glb.json` |
+| `../models/<model>.glb` | 網頁載入的模型（Draco 壓縮） |
+| `../tools/build_artifact.ps1` | 產生 claude.ai artifact 版用的檔案（放在 `.artifact/`，不進 git）。artifact 不能提供 `.glb` 檔，也不能從其他網站下載 Draco 解碼器，所以它會從每個 `.blend` 重新匯出沒壓縮的 GLB，轉成 base64 存成 `models/<model>_glb.json` |
 
 ## 自己修改模型
 
-1. 用 Blender 5.3 打開 `blender/dc52.blend`。
+1. 用 Blender 5.3 打開 `blender/<model>.blend`，例如 `blender/dc52.blend`。
 2. 修改。倒角是保留的 Bevel 修改器，匯出時才套用，所以可以照常調整。
 3. 匯出成網頁用的 GLB，二選一：
    - 在 Blender 裡：**Scripting** 分頁 → **Open** → 選 `export_glb.py` → **Run Script**。
@@ -31,7 +37,7 @@
      ```powershell
      & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b blender\dc52.blend --python blender\export_glb.py
      ```
-4. 重新整理網頁就會看到新的 `models/dc52.glb`。
+4. 重新整理網頁就會看到新的 `models/<model>.glb`。
    要更新 claude.ai 的 artifact 版，再執行 `tools\build_artifact.ps1`，把 `.artifact/` 裡的檔案發布上去。
 
 手動改過 `.blend` 之後，就以 `.blend` 為準。**不要再執行 `build.ps1`**，它會用腳本重新產生 `.blend`，覆蓋手動的修改。
@@ -49,6 +55,20 @@
 | `relayled__A`、`relayled__B` | ATS 繼電器旁的 LED |
 | 材質 `pcb_silk` | PCB 絲印面，網頁會換成即時繪製的絲印 |
 | 材質 `sticker` | 上蓋規格貼紙，網頁會換成即時繪製的貼紙 |
+| `socled__0`…`socled__4` | BBU 前面板的電量燈 |
+| 材質 `cellcap` | BBU 電芯頂端的絕緣環，網頁依電量改顏色 |
+
+TE 測試台架（`bench.blend`）另外用到：
+
+| 名稱 | 用途 |
+|---|---|
+| `part__fx_<id>`（empty） | 可點選的治具零件或儀器，`<id>` 要和 `index.html` 的 `FIX` 一樣，例如 `part__fx_scope` |
+| `part__bench_base` | 底板、銅柱、治具板（不能點選） |
+| `part__bench_hidden` 底下的 `hp__plugA`、`hp__plugB`、`hp__secbar` | 耐壓測試的一次側短路插頭和二次側短路銅排，平常隱藏，依耐壓接線顯示 |
+| `hp__cord_0`…`hp__cord_5` | AC 電源線和插頭，耐壓測試時拔掉（隱藏） |
+| `hp__beacon`（材質 `hp_beacon`） | 耐壓測試器上的高壓警示燈 |
+| 材質 `fx_silk` | 治具板絲印，網頁會換成即時繪製的絲印 |
+| 材質 `screen_acA`、`screen_acB`、`screen_pa`、`screen_scope`、`screen_hipot`、`screen_eload` | 儀器螢幕，網頁會換成即時更新的畫面 |
 
 座標：模型擺在 `ROOT` empty 底下，`ROOT` 繞 X 軸轉了 90°，所以子物件的座標和網頁（three.js，Y 朝上）一樣，1 單位約 2 cm。
 

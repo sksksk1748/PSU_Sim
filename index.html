@@ -343,11 +343,11 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
       <h2>把伺服器電源打開來看</h2>
       <p>選一個機種開始拆解。電源 (PSU) 的電能從前面板的 AC 輸入進來，一路往後走到輸出端；BBU 則是電池和 52 V 匯流排之間雙向流動。每個零件都可以點開來看，也可以隨時在上方切換機種比較差異。</p>
       <div class="pick">
-        <button data-pick="crps12"><b>3 kW · 12 V</b><span>1U CRPS 外形，雙 AC 輸入、內建 ATS，金手指輸出 12 V。</span>
+        <button data-pick="crps12"><b>3 kW · 12 V</b><i class="hqtag">Blender 高細節模型</i><span>1U CRPS 外形，雙 AC 輸入、內建 ATS，金手指輸出 12 V。</span>
           <span class="flowline"><b style="background:#ffb547">AC×2</b>→<b style="background:#ffb547">ATS</b>→<b style="background:#ff8a3d">整流</b>→<b style="background:#ff6b3d">PFC</b>→<b style="background:#b48cff">LLC</b>→<b style="background:#2fd4b5">12 V</b></span></button>
         <button data-pick="dc52"><b>4.4 kW · 52 V</b><i class="hqtag">Blender 高細節模型</i><span>資料中心 48 V 級機櫃用。雙 AC 輸入 + ATS、無橋圖騰柱 PFC、雙相 LLC，輸出接 52 V 匯流排與電池備援。</span>
           <span class="flowline"><b style="background:#ffb547">AC×2</b>→<b style="background:#ffb547">ATS</b>→<b style="background:#ff6b3d">圖騰柱 PFC</b>→<b style="background:#b48cff">LLC×2</b>→<b style="background:#2fd4b5">52 V</b>→<b style="background:#5aa9ff">BBU</b></span></button>
-        <button data-pick="bbu"><b>BBU 電池備援</b><span>掛在 52 V 匯流排上的鋰電池備援單元。AC 斷電時放電撐住機櫃，平時從匯流排充電。</span>
+        <button data-pick="bbu"><b>BBU 電池備援</b><i class="hqtag">Blender 高細節模型</i><span>掛在 52 V 匯流排上的鋰電池備援單元。AC 斷電時放電撐住機櫃，平時從匯流排充電。</span>
           <span class="flowline"><b style="background:#8bd17c">電芯 14S8P</b>→<b style="background:#8bd17c">BMS</b>→<b style="background:#b48cff">雙向 DC-DC</b>⇄<b style="background:#2fd4b5">52 V</b></span></button>
       </div>
       <ul class="keys">
@@ -479,7 +479,7 @@ function glbProgress(f) {
 }
 // Hosts that serve no .glb (the claude.ai artifact) map the file in window.PSU_ASSETS to
 // { url, b64: true, size }: a .json file holding { data: <the GLB as base64> } (tools/build_artifact.ps1)
-async function fetchB64Glb(url, size) {
+async function fetchB64Glb(url, size, quiet) {
   let r;
   try { r = await fetch(url); } catch (e) { throw new Error(`下載 ${url}：${e.message}`); }
   if (!r.ok) throw new Error(`下載 ${url}：HTTP ${r.status}`);
@@ -490,7 +490,7 @@ async function fetchB64Glb(url, size) {
     const { done, value } = await rd.read();
     if (done) break;
     parts.push(value); n += value.length;
-    if (size) glbProgress(Math.min(n / size, 0.99));
+    if (size && !quiet) glbProgress(Math.min(n / size, 0.99));
   }
   const all = new Uint8Array(n);
   for (let i = 0, o = 0; i < parts.length; o += parts[i].length, i++) all.set(parts[i], o);
@@ -501,8 +501,9 @@ function fetchB64Parse(all) {
   for (let i = 0; i < s.length; i++) buf[i] = s.charCodeAt(i);
   return buf.buffer;
 }
+const BENCH_GLB = 'models/bench.glb';   // the TE bench of the 52 V unit (key 'bench')
 function fetchGlb(key) {
-  const file = MODELS[key] && MODELS[key].glb;
+  const file = key === 'bench' ? BENCH_GLB : MODELS[key] && MODELS[key].glb;
   if (!file) return Promise.resolve(null);
   const alt = (window.PSU_ASSETS || {})[file], url = alt ? alt.url || alt : file;
   return glbReq[key] || (glbReq[key] = new Promise(res => {
@@ -512,15 +513,17 @@ function fetchGlb(key) {
       if (ROOT && M.key === key && wantGlb(M) && !builtHq && !glbPending) {
         $('#glbPill').hidden = true; loadModel(key); toast('高細節模型下載完成，已換上 Blender 模型');
       }
+      // the bench: swap it in now while it is hidden, or when the TE tab is next opened
+      if (key === 'bench' && g && ROOT && M.tests && wantGlb(M) && !benchHq) { if (mode === 'test') benchStale = true; else rebuildFixture(); }
     };
     const fail = err => {
       console.warn('High-quality model not available, using the built-in one:', url, err);
       glbErr[key] = (err && (err.message || err.type)) || String(err); glbDone[key] = null; res(null);
-      if ((!ROOT || M.key === key) && quality === 'high') glbFailNote(glbErr[key], alt && alt.b64 ? [url] : []);
+      if (key !== 'bench' && (!ROOT || M.key === key) && quality === 'high') glbFailNote(glbErr[key], alt && alt.b64 ? [url] : []);
       updateQualityBtn();
     };
-    if (alt && alt.b64) fetchB64Glb(url, alt.size).then(buf => gltfLoader.parse(buf, '', ok, e => fail(new Error('解析：' + ((e && e.message) || e))))).catch(fail);
-    else gltfLoader.load(url, ok, e => { if (e.lengthComputable && e.total) glbProgress(e.loaded / e.total); }, fail);
+    if (alt && alt.b64) fetchB64Glb(url, alt.size, key === 'bench').then(buf => gltfLoader.parse(buf, '', ok, e => fail(new Error('解析：' + ((e && e.message) || e))))).catch(fail);
+    else gltfLoader.load(url, ok, e => { if (key !== 'bench' && e.lengthComputable && e.total) glbProgress(e.loaded / e.total); }, fail);
   }));
 }
 // a failed load stays on screen (above the start screen too) until clicked, with what each file request gave
@@ -538,7 +541,7 @@ function updateQualityBtn() {
   let t = '畫質：標準', why = '內建簡化模型';
   if (quality === 'high') {
     if (hq) { t = '畫質：高'; why = 'Blender 製作的高細節模型'; }
-    else if (!M.glb) { t = '畫質：高（此機種未提供）'; why = '這個機種還沒有高細節模型，目前只有 4.4 kW · 52 V 有；先顯示簡化模型'; }
+    else if (!M.glb) { t = '畫質：高（此機種未提供）'; why = '這個機種還沒有高細節模型，先顯示簡化模型'; }
     else if (M.key in glbDone) { t = '畫質：高（載入失敗）'; why = '高細節模型載入失敗，先顯示簡化模型：' + (glbErr[M.key] || ''); }
     else { t = '畫質：高（下載中）'; why = '高細節模型下載中，先顯示簡化模型'; }
   }
@@ -799,7 +802,7 @@ const DSC_CORE = 'C28x DSP 或 Arm Cortex-M4F，100–150 MHz；高解析度 PWM
    MODEL A — 3 kW 12 V CRPS with dual input + ATS
    ================================================================ */
 const MODEL_A = {
-  key: 'crps12', simKind: 'ats', simTab: 'ATS 模擬', zoneBtn: '一次側 / 二次側',
+  key: 'crps12', glb: 'models/crps12.glb', simKind: 'ats', simTab: 'ATS 模擬', zoneBtn: '一次側 / 二次側',
   legend: [['#ffb547', '交流 AC'], ['#ff8a3d', '脈動直流'], ['#ff4d4d', '400 V 直流'], ['#b48cff', '高頻交流'], ['#2fd4b5', '12 V 低壓直流']],
   eyebrow: 'Server PSU · 3 kW 12 V CRPS 教學模型',
   storeKey: 'psu-lab-visited',
@@ -1541,7 +1544,7 @@ const CX = i => -13.1 + i * 1.05, CZ = j => -3.0 + j * 0.857;
 let cellCaps = null, socLeds = [], socLabel = null;
 
 const MODEL_C = {
-  key: 'bbu', simKind: 'bat', simTab: '充放電模擬', zoneBtn: '功能分區', busLabel: true, socLabelAt: [-6.25, 4.6, 0],
+  key: 'bbu', glb: 'models/bbu.glb', simKind: 'bat', simTab: '充放電模擬', zoneBtn: '功能分區', busLabel: true, socLabelAt: [-6.25, 4.6, 0],
   eyebrow: 'Battery Backup Unit · 52 V 匯流排 教學模型',
   storeKey: 'psu-lab-visited-bbu',
   bulkNode: 0,
@@ -1891,6 +1894,7 @@ function buildFromGlb(gltf) {
   const meshOf = n => { if (!n) return null; if (n.isMesh) return n; let r = null; n.traverse(o => { if (!r && o.isMesh) r = o; }); return r; };
   const ledMesh = [0, 1, 2].map(i => meshOf(src.getObjectByName('led__' + i)));
   const relayMesh = { A: meshOf(src.getObjectByName('relayled__A')), B: meshOf(src.getObjectByName('relayled__B')) };
+  const socMesh = [0, 1, 2, 3, 4].map(i => meshOf(src.getObjectByName('socled__' + i)));
   const take = (o, grp) => {
     const m = o.material = o.material.clone();
     if (tex[m.name]) { m.map = tex[m.name]; m.color.set(0xffffff); }
@@ -1923,6 +1927,11 @@ function buildFromGlb(gltf) {
   }
   leds = ledMesh.filter(Boolean);
   for (const k of ['A', 'B']) if (relayMesh[k]) relayLed[k] = relayMesh[k];
+  socLeds = socMesh.filter(Boolean);
+  // BBU: the cell insulator rings share one material, which the charge simulation tints by state of charge
+  let capMat = null;
+  ROOT.traverse(o => { if (o.isMesh && o.material.name === 'cellcap') { if (capMat) o.material = capMat; else capMat = o.material; } });
+  if (capMat) cellCaps = { material: capMat };
   if (!coverGroup) { coverGroup = new THREE.Group(); ROOT.add(coverGroup); }
   if (!fanBlades) { fanBlades = new THREE.Group(); ROOT.add(fanBlades); }
 }
@@ -3245,19 +3254,17 @@ function teUpdateAc() {
 const partName = id => id.startsWith('fx:') ? FIX[id.slice(3)].name : DEF[id].name;
 const teFixOf = testId => FIX_DEFS.filter(d => d.tests.includes(testId)).map(d => d.id);
 let fixComps = {}, fixPick = [];
+let fixRoot = null, benchHq = false, benchStale = false;
 function buildFixture() {
   fixComps = {}; fixPick = [];
   const prevG = G;
+  fixRoot = new THREE.Group(); teGroup.add(fixRoot);   // the whole bench, so a late high-detail model can replace it
   const B = (w, h, d, col, x, y, z, o) => put(BOX(w, h, d), col, o || {}, x, y, z);
   const Cy = (r, h, col, x, y, z, o, rx = 0, rz = 0, seg = 20) => put(new THREE.CylinderGeometry(r, r, h, seg), col, o || {}, x, y, z, rx, 0, rz);
   const tube = (pts, r, col, o) => put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 32, r, 8), col, o || { r: 0.5 }, 0, 0, 0);
-  const part = id => { const g = new THREE.Group(); teGroup.add(g); fixComps[id] = { id, group: g, meshes: [], hl: null }; G = g; };
-  // board: aluminium base, standoffs and a blue fixture PCB with silkscreen (x 17.2–25.9, z −4…4)
-  G = teGroup;
-  B(9.6, 0.25, 8.8, 0x8d949c, 21.7, 0.125, 0, METAL);
-  for (const [x, z] of [[17.6, -3.7], [25.5, -3.7], [17.6, 3.7], [25.5, 3.7]]) Cy(0.13, 0.7, C.alu, x, 0.6, z, METAL);
+  const part = id => { const g = new THREE.Group(); fixRoot.add(g); fixComps[id] = { id, group: g, meshes: [], hl: null }; G = g; return g; };
   const PX = x => (x - 17.2) / 8.7 * 1024, PY = z => (z + 4) / 8 * 942;
-  const silk = canvasTex(1024, 942, (g, W, H) => {
+  const silkTex = () => canvasTex(1024, 942, (g, W, H) => {
     g.fillStyle = '#163a6b'; g.fillRect(0, 0, W, H);
     g.strokeStyle = 'rgba(255,255,255,.85)'; g.fillStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3;
     g.font = '700 30px "JetBrains Mono", monospace'; g.fillText('PSU-4K4-52V TEST FIXTURE  REV A', 230, 48);
@@ -3268,7 +3275,21 @@ function buildFixture() {
     g.setLineDash([12, 8]); g.strokeRect(PX(18.9), PY(-0.7), PX(22.6) - PX(18.9), PY(0.95) - PY(-0.7)); g.strokeRect(PX(21.8), PY(2.0), PX(23.9) - PX(21.8), PY(3.6) - PY(2.0)); g.setLineDash([]);
     g.fillStyle = '#e5c02b'; g.fillRect(PX(24.0), PY(-0.55), 150, 60); g.fillStyle = '#111'; g.font = '700 20px "JetBrains Mono", monospace'; g.fillText('HIGH', PX(24.0) + 12, PY(-0.55) + 24); g.fillText('CURRENT', PX(24.0) + 12, PY(-0.55) + 48);
   });
-  B(8.7, 0.1, 8, 0xffffff, 21.55, 1.0, 0, { r: 0.6, map: silk });
+  const eloadTex = () => canvasTex(512, 192, (g, W, H) => { g.fillStyle = '#071510'; g.fillRect(0, 0, W, H); g.fillStyle = '#5dff9a'; g.font = '700 60px "JetBrains Mono", monospace'; g.fillText('52.00 V', 24, 78); g.fillText('85.00 A', 24, 160); g.fillStyle = '#9fb0c2'; g.font = '600 22px "JetBrains Mono", monospace'; g.fillText('CC', 420, 40); });
+  const dispTex = (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; return { cv, tex }; };
+  teAcTex = { A: dispTex(512, 240), B: dispTex(512, 240), pa: dispTex(512, 220), scope: dispTex(512, 300) };
+  teHp = { acCords: [], hv: {}, ret: {}, plugs: [], secBar: null, beacon: null, tex: dispTex(512, 256) };
+  const SX = -19.6, SZ = -3.6, FZ = SZ + 1.5; // AC stack centre and its front face (faces +z)
+  const HX = -19.6, HZ = 3.4, HF = HZ + 1.2;   // hi-pot tester and its front face
+  const glb = wantGlb(M) && glbDone.bench;
+  benchHq = !!glb; benchStale = false;
+  if (glb) fixtureFromGlb(glb, part, silkTex(), eloadTex());
+  else {
+  // board: aluminium base, standoffs and a blue fixture PCB with silkscreen (x 17.2–25.9, z −4…4)
+  G = fixRoot;
+  B(9.6, 0.25, 8.8, 0x8d949c, 21.7, 0.125, 0, METAL);
+  for (const [x, z] of [[17.6, -3.7], [25.5, -3.7], [17.6, 3.7], [25.5, 3.7]]) Cy(0.13, 0.7, C.alu, x, 0.6, z, METAL);
+  B(8.7, 0.1, 8, 0xffffff, 21.55, 1.0, 0, { r: 0.6, map: silkTex() });
   // busbar blades: thin in z so they slide between the PSU's clip plates (z = −1.1 / +1.3)
   part('fx_bus');
   for (const zc of [-1.1, 1.3]) {
@@ -3291,7 +3312,7 @@ function buildFixture() {
   tube([[24.3, 2.05, 1.3], [25.5, 2.3, 1.0], [26.5, 1.7, -1.2], [26.4, 1.3, -4.6], [25.95, 1.0, -5.95]], 0.16, 0x1a1b1e);
   part('fx_eload');
   B(4.4, 2.6, 2.6, 0x2b3038, 24.0, 1.3, -7.4, { r: 0.5, m: 0.3 });
-  const disp = canvasTex(512, 192, (g, W, H) => { g.fillStyle = '#071510'; g.fillRect(0, 0, W, H); g.fillStyle = '#5dff9a'; g.font = '700 60px "JetBrains Mono", monospace'; g.fillText('52.00 V', 24, 78); g.fillText('85.00 A', 24, 160); g.fillStyle = '#9fb0c2'; g.font = '600 22px "JetBrains Mono", monospace'; g.fillText('CC', 420, 40); });
+  const disp = eloadTex();
   const ld = new THREE.Mesh(BOX(1.7, 0.66, 0.03), new THREE.MeshBasicMaterial({ map: disp, toneMapped: false }));
   ld.position.set(23.1, 1.85, -6.085); G.add(ld);
   for (let i = 0; i < 4; i++) Cy(0.11, 0.08, 0x9aa6b2, 24.4 + (i % 2) * 0.42, 1.65 + Math.floor(i / 2) * 0.42, -6.06, METAL, Math.PI / 2);
@@ -3327,9 +3348,6 @@ function buildFixture() {
   tube([[22.9, 1.23, -3.2], [22.4, 1.0, -4.6], [21.2, 0.3, -5.9]], 0.06, 0x30343a);
   B(0.9, 0.36, 0.3, C.steel, 24.6, 1.23, -3.85, METAL); B(0.6, 0.2, 0.05, C.black, 24.6, 1.23, -4.01);
   // AC side: two programmable AC sources + power analyzer stacked in front of the PSU, cords through a breakout box
-  const dispTex = (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; return { cv, tex }; };
-  teAcTex = { A: dispTex(512, 240), B: dispTex(512, 240), pa: dispTex(512, 220), scope: dispTex(512, 300) };
-  const SX = -19.6, SZ = -3.6, FZ = SZ + 1.5; // stack centre and its front face (faces +z)
   const instrument = (id, y0, h, tex, ports) => {
     part(id);
     B(3.4, h, 3.0, 0xd5d9de, SX, y0 + h / 2, SZ, { r: 0.55, m: 0.15 });
@@ -3348,7 +3366,6 @@ function buildFixture() {
   B(0.5, 0.02, 1.6, 0xe5c02b, -17.0, 0.61, 0.9);
   for (const z of [0.4, 1.4]) Cy(0.16, 0.25, 0xd8aa45, -17.0, 0.72, z, GOLD); // L-wire loops for the current probe
   // line cords and IEC plugs: hidden while a hi-pot item is selected (the DUT must be unplugged)
-  teHp = { acCords: [], hv: {}, ret: {}, plugs: [], secBar: null, beacon: null, tex: null };
   for (const z of [-0.9, -2.6]) teHp.acCords.push(B(0.9, 1.25, 1.2, C.black, -15.68, 2.0, z, { r: 0.5 }));
   teHp.acCords.push(tube([[SX + 1.27, 0.5, FZ + 0.12], [-18.2, 0.35, -0.9], [-17.75, 0.32, 0.6]], 0.09, 0x1a1b1e));
   teHp.acCords.push(tube([[SX + 1.27, 2.05, FZ + 0.12], [-18.4, 1.0, -0.8], [-17.75, 0.32, 1.3]], 0.09, 0x1a1b1e));
@@ -3367,10 +3384,8 @@ function buildFixture() {
   [0xffd166, 0x2fd4b5, 0x5ad1ff, 0xff6bd6].forEach((col, i) => { Cy(0.09, 0.14, C.steel, OX - 1.3 + i * 0.5, 0.4, OF + 0.07, METAL, Math.PI / 2); B(0.28, 0.06, 0.03, col, OX - 1.3 + i * 0.5, 0.2, OF + 0.02); });
   // hi-pot tester on the bench front-left, with HV warning beacon; leads follow the chosen HV / RETURN nodes
   part('fx_hipot');
-  const HX = -19.6, HZ = 3.4, HF = HZ + 1.2;
   B(3.0, 1.5, 2.4, 0x3a3f47, HX, 0.75, HZ, { r: 0.5, m: 0.25 });
   B(3.02, 0.12, 2.42, 0xe5c02b, HX, 1.44, HZ, { r: 0.6 });
-  teHp.tex = dispTex(512, 256);
   const hs = new THREE.Mesh(BOX(1.55, 0.78, 0.03), new THREE.MeshBasicMaterial({ map: teHp.tex.tex, toneMapped: false }));
   hs.position.set(HX - 0.55, 0.82, HF + 0.016); G.add(hs);
   Cy(0.13, 0.12, 0x9aa6b2, HX + 0.65, 1.05, HF + 0.06, METAL, Math.PI / 2);
@@ -3379,9 +3394,11 @@ function buildFixture() {
   Cy(0.08, 0.35, C.black, HX + 0.9, 1.67, HZ - 0.6);
   teHp.beacon = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshBasicMaterial({ color: 0x5a1a1f }));
   teHp.beacon.position.set(HX + 0.9, 1.95, HZ - 0.6); G.add(teHp.beacon);
-  G = teGroup; // shorting plugs and leads are drawn per setup, so they stay out of the clickable tester
+  G = fixRoot; // shorting plugs and leads are drawn per setup, so they stay out of the clickable tester
   for (const z of [-0.9, -2.6]) { const p = B(0.9, 1.25, 1.2, 0xc0392b, -15.68, 2.0, z, { r: 0.45 }); p.visible = false; teHp.plugs.push(p); }
   teHp.secBar = B(0.25, 0.22, 2.7, C.copper, 17.6, 2.32, 0.1, COPPER); teHp.secBar.visible = false;
+  }
+  G = fixRoot;
   const ends = { plugA: [-16.15, 2.0, -0.9], plugB: [-16.15, 2.0, -2.6], sec: [17.6, 2.45, 0.1], pe: [-15.3, 1.0, 3.1] };
   for (const [role, jx, col, dz] of [['hv', HX + 1.1, 0xd23b3b, 0], ['ret', HX + 1.35, 0x1a1b1e, 0.18]]) {
     const J = [jx, 1.05, HF + 0.14];
@@ -3402,10 +3419,59 @@ function buildFixture() {
       if (o.material.emissive) { o.userData.baseE = o.material.emissive.clone(); o.userData.baseI = o.material.emissiveIntensity; fc.meshes.push(o); } // unlit screens don't glow
     });
     const b = new THREE.Box3().setFromObject(fc.group), at = FIX_LABEL_AT[id];
-    fc.label = css2d('lbl', `<i style="background:${FIX[id].kind ? '#5ad1ff' : '#ffb547'}"></i>${FIX[id].name}`, at ? new THREE.Vector3(...at) : new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y + 0.35, (b.min.z + b.max.z) / 2), teGroup);
+    fc.label = css2d('lbl', `<i style="background:${FIX[id].kind ? '#5ad1ff' : '#ffb547'}"></i>${FIX[id].name}`, at ? new THREE.Vector3(...at) : new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y + 0.35, (b.min.z + b.max.z) / 2), fixRoot);
   }
   G = prevG;
   teUpdateAc();
+}
+/* the bench from the Blender model: part__fx_<id> nodes are the clickable fixture parts, part__bench_base the
+   board, part__bench_hidden the hi-pot shorting parts; screens and the board silkscreen keep their live canvases */
+function fixtureFromGlb(gltf, part, silk, eload) {
+  const src = gltf.scene.clone(true);
+  src.updateMatrixWorld(true);
+  const canvas = { fx_silk: silk, screen_acA: teAcTex.A.tex, screen_acB: teAcTex.B.tex, screen_pa: teAcTex.pa.tex, screen_scope: teAcTex.scope.tex, screen_hipot: teHp.tex.tex, screen_eload: eload };
+  for (const k in canvas) canvas[k].flipY = false;   // glTF UV convention
+  const meshesUnder = n => { const out = []; n.traverse(o => { if (o.isMesh) out.push(o); }); return out; };
+  const take = (o, grp) => {
+    const n = o.material.name;
+    let m;
+    if (n === 'fx_silk') { m = o.material.clone(); m.map = canvas[n]; m.color.set(0xffffff); }
+    else if (canvas[n]) m = new THREE.MeshBasicMaterial({ map: canvas[n], toneMapped: false });   // unlit screen
+    else if (n === 'hp_beacon') m = new THREE.MeshBasicMaterial({ color: 0x5a1a1f });
+    else m = o.material.clone();
+    o.material = m;
+    o.castShadow = !(m.isMeshBasicMaterial || n === 'fx_silk' || n.startsWith('prints_')); o.receiveShadow = true;
+    grp.attach(o);
+    return o;
+  };
+  const nodes = []; src.traverse(o => { if (/^part__/.test(o.name)) nodes.push(o); });
+  for (const pn of nodes) {
+    const id = pn.name.slice(6);
+    if (id === 'bench_hidden') {   // shown per hi-pot setup
+      const grp = nm => { const n = pn.getObjectByName(nm), g = new THREE.Group(); fixRoot.add(g); g.updateMatrixWorld(true); if (n) for (const o of meshesUnder(n)) take(o, g); g.visible = false; return g; };
+      teHp.plugs = [grp('hp__plugA'), grp('hp__plugB')]; teHp.secBar = grp('hp__secbar');
+      continue;
+    }
+    const g = FIX[id] ? part(id) : fixRoot;
+    g.updateMatrixWorld(true);
+    const cords = new Set();
+    pn.traverse(o => { if (/^hp__cord/.test(o.name)) for (const c of meshesUnder(o)) cords.add(c); });
+    for (const o of meshesUnder(pn)) {
+      const beacon = o.material.name === 'hp_beacon';
+      take(o, g);
+      if (cords.has(o)) teHp.acCords.push(o);
+      if (beacon) teHp.beacon = o;
+    }
+  }
+  if (!teHp.beacon) teHp.beacon = new THREE.Mesh();   // never missing: updateFixHL drives its colour
+}
+/* the high-detail bench arrived after the simple one was built: swap it in (only while the bench is not on screen) */
+function rebuildFixture() {
+  benchStale = false;
+  if (!teGroup || !fixRoot) return;
+  fixRoot.traverse(o => { if (o.isCSS2DObject && o.element) o.element.remove(); if (o.geometry) o.geometry.dispose(); });
+  fixRoot.removeFromParent(); fixRoot = null;
+  buildFixture();
 }
 function updateFixHL() {
   if (mode !== 'test') { for (const id in fixComps) fixComps[id].label.visible = false; return; }
@@ -4721,8 +4787,9 @@ $('#tQuality').onclick = () => {
   quality = quality === 'high' ? 'std' : 'high';
   try { localStorage.setItem('psu_quality', quality); } catch (e) {}
   applyQuality();
+  if (quality === 'high') fetchGlb('bench');
   if (M.glb) loadModel(M.key); else updateQualityBtn();
-  toast(quality === 'std' ? '畫質：標準（內建簡化模型，較省效能）' : M.glb ? '畫質：高（Blender 製作的高細節模型）' : '這個機種還沒有高細節模型，目前只有 4.4 kW · 52 V 有，換到那個機種就看得到');
+  toast(quality === 'std' ? '畫質：標準（內建簡化模型，較省效能）' : M.glb ? '畫質：高（Blender 製作的高細節模型）' : '這個機種還沒有高細節模型');
 };
 // selected parts always show their detail labels; labelMode 2 shows every detail label
 function applyLabels() {
@@ -4737,6 +4804,7 @@ function homePos() { return HOME_P.clone().sub(HOME_T).multiplyScalar(camera.asp
 
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
 function setMode(m) {
+  if (benchStale && m !== mode) rebuildFixture();
   mode = m;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   const scopeOn = m === 'flow' || m === 'ats' || m === 'fw' || m === 'test';
@@ -5150,7 +5218,7 @@ const initKey = MODELS[location.hash.slice(1)] ? location.hash.slice(1) : 'crps1
 window.__psuReady = true;   // the engine is up; what follows may still wait for a model file
 if (wantGlb(MODELS[initKey])) {
   $('#loading').textContent = '載入高品質模型…';
-  await Promise.race([fetchGlb(initKey), new Promise(r => setTimeout(r, 20000))]);
+  await Promise.race([Promise.all([fetchGlb(initKey), MODELS[initKey].tests ? fetchGlb('bench') : null]), new Promise(r => setTimeout(r, 20000))]);
 }
 loadModel(initKey, { fromIntro: true });
 resize();
@@ -5161,5 +5229,6 @@ $('#loading').hidden = true;
 if (wantGlb(M) && !(M.key in glbDone)) { $('#glbPill').textContent = '載入高品質模型…'; $('#glbPill').hidden = false; }
 requestAnimationFrame(loop);
 for (const k in MODELS) if (wantGlb(MODELS[k])) fetchGlb(k);   // fetch the other high-quality models in the background
-if (/[?&]debug/.test(location.search)) window.__psu = { THREE, renderer, scene, camera, controls, get comps() { return comps; }, get M() { return M; }, get coverGroup() { return coverGroup; }, get fanBlades() { return fanBlades; }, get leds() { return leds; }, get relayLed() { return relayLed; }, setLed, loadModel, setCover: v => setCover(v) };
+if (quality === 'high') fetchGlb('bench');
+if (/[?&]debug/.test(location.search)) window.__psu = { THREE, renderer, scene, camera, controls, get fixComps() { return fixComps; }, get teHp() { return teHp; }, get fixRoot() { return fixRoot; }, get benchHq() { return benchHq; }, get comps() { return comps; }, get M() { return M; }, get coverGroup() { return coverGroup; }, get fanBlades() { return fanBlades; }, get leds() { return leds; }, get relayLed() { return relayLed; }, setLed, loadModel, setCover: v => setCover(v) };
 </script>

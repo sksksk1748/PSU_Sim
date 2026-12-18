@@ -33,6 +33,7 @@ def mats():
         ferrite=MAT('ferrite', 0x2b2c2f, rough=0.66, spec=0.35),
         core_emi=MAT('core_emi', 0x2e3033, rough=0.45, coat=0.15, coat_rough=0.3),
         core_pfc=MAT('core_pfc', 0x3a3f47, rough=0.42, coat=0.2, coat_rough=0.3),
+        core_pfc_y=MAT('core_pfc_yellow', 0xc8b13a, rough=0.45, coat=0.25, coat_rough=0.3),
         epoxy=MAT('epoxy_black', 0x1a1b1d, rough=0.52),
         epoxy_dot=MAT('epoxy_dot', 0x3a3c40, rough=0.35),
         plastic=MAT('plastic_black', 0x17181a, rough=0.42),
@@ -657,32 +658,106 @@ def card(x, z, w, h, t=0.08, mat='pcb_card', yb=Y0, header=True):
     return mb.mesh('card', [m[mat], m['plastic'], m['gold']], bevel=0.008, seg=1, angle=40)
 
 
-def sr_board(x, zc, label):
+def sr_board(x, zc, label, h=2.2, d=2.6, zs=(-0.8, 0, 0.8), ys=(0.7, 1.45)):
     """Vertical SR card (plane y-z at x) with TOLL MOSFETs on both faces and a copper bar on top."""
+    m = mats()
+    k = d / 2.6
+
+    def build():
+        mb = MB()
+        mb.mi = 0
+        mb.box(0.12, h, d, (0, h / 2, 0))
+        mb.mi = 1
+        mb.box(0.22, 0.18, d, (0, h + 0.09, 0))
+        for dz in (-1.0, -0.33, 0.33, 1.0):
+            mb.box(0.3, 0.05, 0.12, (0, h + 0.2, dz * k))
+        mb.mi = 2
+        for dz in (-0.33, 0.33):
+            mb.cyl(0.06, 0.05, 12, 'y', (0, h + 0.205, dz * k))
+        return mb.mesh('sr_board', [m['pcb_card'], m['copper'], m['screw']], bevel=0.008, seg=1, bake=True)
+    add(cached(('sr_board', h, d), build), loc=(x, Y0, zc), name='sr_card')
+    for f in (-1, 1):
+        for dz in zs:
+            for yy in ys:
+                toll(x + f * 0.06, Y0 + yy, zc + dz, '+x' if f > 0 else '-x')
+    decal(label, 0.6, 0.16, (x - 0.062, Y0 + h - 0.18, zc + d * 0.33), normal='-x', color='#eef2ee', name='silk')
+
+
+def gbj(x, z, yb, t=0.35, h=1.6, d=2.4, text='GBJ3510\n35A  1000V', heat_x=None):
+    """GBJ bridge rectifier standing against a heatsink (+x side): flat epoxy body with a through-bolt,
+    chamfered pin-1 corner, four leads down to the PCB, front marking toward -x."""
     m = mats()
 
     def build():
         mb = MB()
         mb.mi = 0
-        mb.box(0.12, 2.2, 2.6, (0, 1.1, 0))
+        poly = [(-d / 2, 0), (d / 2, 0), (d / 2, h - 0.14), (d / 2 - 0.14, h), (-d / 2, h)]
+        f = mb.prism(poly, t, 'xy')
+        mb.transform(f, rot=(0, -PI / 2, 0))
         mb.mi = 1
-        mb.box(0.22, 0.18, 2.6, (0, 2.29, 0))
-        for dz in (-1.0, -0.33, 0.33, 1.0):
-            mb.box(0.3, 0.05, 0.12, (0, 2.4, dz))
+        for dz in (-0.75, -0.25, 0.25, 0.75):
+            mb.box(0.03, 0.12, 0.13, (0, -0.03, dz * d / 2.4))
+            mb.box(0.025, yb - Y0 + 0.12, 0.06, (0, -(yb - Y0) / 2 + 0.02, dz * d / 2.4))
         mb.mi = 2
-        for dz in (-0.33, 0.33):
-            mb.cyl(0.06, 0.05, 12, 'y', (0, 2.405, dz))
-        return mb.mesh('sr_board', [m['pcb_card'], m['copper'], m['screw']], bevel=0.008, seg=1, bake=True)
-    add(cached(('sr_board',), build), loc=(x, Y0, zc), name='sr_card')
-    for f in (-1, 1):
-        for dz in (-0.8, 0, 0.8):
-            for yy in (0.7, 1.45):
-                toll(x + f * 0.06, Y0 + yy, zc + dz, '+x' if f > 0 else '-x')
-    decal(label, 0.6, 0.16, (x - 0.062, Y0 + 2.02, zc + 0.85), normal='-x', color='#eef2ee', name='silk')
+        mb.cyl(0.11, t + 0.002, 20, 'x', (0, h * 0.55, 0))
+        return mb.mesh('gbj', [m['epoxy'], m['tin'], m['recess']], bevel=0.02, seg=2, bake=True, angle=40)
+    add(cached(('gbj', t, h, d, yb), build), loc=(x, yb, z), name='bridge')
+    for dz in (-0.75, -0.25, 0.25, 0.75):
+        fillet(x, z + dz * d / 2.4, 0.03)
+    screw((x - t / 2, yb + h * 0.55, z), '-x', 0.15)
+    decal(text, d * 0.62, h * 0.24, (x - t / 2 - 0.003, yb + h * 0.22, z), normal='-x', color='#c9ccd1', name='marking')
+    decal('+    ~    ~    −', d * 0.9, h * 0.12, (x - t / 2 - 0.003, yb + 0.1, z), normal='-x', color='#c9ccd1', name='marking')
+
+
+def card_edge(x0=14.4, x1=16.0, w=5.6, y=0.42, t=0.16, sig=None, power=None):
+    """CRPS card-edge output: PCB tongue with chamfered leading edge and a key slot, gold fingers top
+    and bottom (narrow signal fingers, wide power blades), vias stitching the power blades."""
+    m = mats()
+    sig = sig or [(-2.6 + i * 0.15, 0.1, L) for i, L in enumerate((1.0, 0.8, 1.0, 1.0, 0.65, 1.0, 1.0, 0.8, 1.0, 1.0))]
+    power = power or [(-0.65, 0.8, 1.3), (0.3, 0.8, 1.15), (1.25, 0.8, 1.15), (2.2, 0.8, 1.3)]
+    key_z, key_w, key_d = -1.07, 0.12, 0.5
+    ch = 0.04
+    outline = [(x0, -w / 2), (x1 - ch, -w / 2), (x1, -w / 2 + ch), (x1, key_z - key_w / 2), (x1 - key_d, key_z - key_w / 2),
+               (x1 - key_d, key_z + key_w / 2), (x1, key_z + key_w / 2), (x1, w / 2 - ch), (x1 - ch, w / 2), (x0, w / 2)]
+    mb = MB()
+    mb.mi = 0
+    mb.prism(outline, t, 'xz', c=(0, y, 0))
+    me = mb.mesh('card_edge', [m['pcb'], m['fr4']], bevel=0.006, seg=1, angle=40)
+    for p in me.polygons:
+        p.material_index = 0 if abs(p.normal.y) > 0.5 else 1
+    add(me, name='card_edge')
+    mb = MB()
+    mb.mi = 0
+    for (zc, fw, L) in sig + power:
+        for s in (-1, 1):
+            mb.box(L, 0.012, fw, (x1 - 0.03 - L / 2, y + s * (t / 2 + 0.006), zc))
+    mb.mi = 1
+    for (zc, fw, L) in power:
+        for i in range(3):
+            for j in range(2):
+                mb.cyl(0.035, t + 0.03, 12, 'y', (x1 - L - 0.12 - j * 0.12, y, zc - fw * 0.3 + i * fw * 0.3))
+    add(mb.mesh('fingers', [m['gold'], m['tin']], bevel=0.003, seg=1, angle=40), name='fingers')
+    decal('+12V      +12V      PGND      PGND', w * 0.62, 0.14, (x0 + 0.13, y + t / 2 + 0.002, 0.8), normal='y', rot=(0, PI / 2, 0),
+          color='#e6efe8', name='silk')
+
+
+def shunt(cx, z, text='R0.2m'):
+    """Manganin bridge shunt soldered to two copper pads (current sense)."""
+    m = mats()
+    mb = MB()
+    mb.mi = 0
+    for x in (cx - 0.45, cx + 0.45):
+        mb.box(0.36, 0.04, 0.72, (x, Y0 + 0.02, z))
+    mb.mi = 1
+    path = round_poly([(cx - 0.6, Y0 + 0.075, z), (cx - 0.4, Y0 + 0.075, z), (cx - 0.4, Y0 + 0.38, z), (cx + 0.4, Y0 + 0.38, z),
+                       (cx + 0.4, Y0 + 0.075, z), (cx + 0.6, Y0 + 0.075, z)], 0.07, 6)
+    mb.sweep(path, [(-0.035, -0.3), (0.035, -0.3), (0.035, 0.3), (-0.035, 0.3)], up=(0, 0, 1))
+    add(mb.mesh('shunt', [m['copper'], m['manganin']], bevel=0.008, seg=2, angle=40), name='shunt')
+    decal(text, 0.5, 0.2, (cx, Y0 + 0.4155, z), normal='y', color='#3a3a36', name='print')
 
 
 # ------------------------------------------------------------------ fan
-def fan(fx, fy, fz, S_=3.4, D=1.0, hub_text='12V DC\n0.95A'):
+def fan(fx, fy, fz, S_=3.4, D=1.0, hub_text='12V DC\n0.95A', cable=True):
     """40 mm-class fan (axis x): two flanges, venturi ring, corner posts, rear motor struts.
     Rotor (hub + 7 swept, twisted blades) under the 'fanblades' empty at the axis."""
     m = mats()
@@ -755,6 +830,8 @@ def fan(fx, fy, fz, S_=3.4, D=1.0, hub_text='12V DC\n0.95A'):
             bmesh.ops.recalc_face_normals(mb.bm, faces=fs)
         add(mb.mesh('fan_rotor', [m['fanplastic']], angle=50), name='fan_rotor')
         decal(hub_text, 0.84, 0.84, (-0.433, 0, 0), normal='-x', shape='disc', bg='#c9a440', color='#2a2214', size=0.62, name='hub_label')
+    if not cable:
+        return
     # cable: 3 wires from the frame to a header on the PCB
     mb = MB()
     for i, mk in enumerate(('w_red', 'w_black', 'w_blue')):
@@ -941,24 +1018,26 @@ def inlet(z, w):
     decal('250V~ 16A', w * 0.62, 0.13, (-15.183, 2.86, z), normal='-x', color='#9aa0a8', bold=False, name='print')
 
 
-def ac_wires(z):
-    """L (brown) / N (blue) to the ATS board, PE (green/yellow) to a chassis stud with a ring lug."""
+def ac_wires(z, dx=0.0):
+    """L (brown) / N (blue) to the ATS board, PE (green/yellow) to a chassis stud with a ring lug.
+    dx moves the L/N board ends (the ATS board sits at a different x per model)."""
     m = mats()
     mb = MB()
     zl, zn = z + 0.3, z - 0.3
-    wire(mb, [(-13.36, 2.3, zl), (-13.22, 2.78, zl), (-13.08, 2.62, zl), (-13.1, 1.4, zl), (-13.15, 0.6, zl)], 0.06, 0, samples=40)
-    wire(mb, [(-13.36, 2.0, zn), (-13.25, 2.62, zn), (-13.12, 2.4, zn), (-13.13, 1.3, zn), (-13.18, 0.6, zn)], 0.06, 1, samples=40)
+    wire(mb, [(-13.36, 2.3, zl), (-13.22, 2.78, zl), (-13.08, 2.62, zl), (-13.1 + dx, 1.4, zl), (-13.15 + dx, 0.6, zl)], 0.06, 0, samples=40)
+    wire(mb, [(-13.36, 2.0, zn), (-13.25, 2.62, zn), (-13.12, 2.4, zn), (-13.13 + dx, 1.3, zn), (-13.18 + dx, 0.6, zn)], 0.06, 1, samples=40)
     wire(mb, [(-13.36, 1.4, z), (-13.3, 1.12, z), (-13.42, 0.8, z), (-13.58, 0.6, z)], 0.06, 2, 3, period=2, samples=30)
     mb.mi = 4
     for zz in (zl, zn):
-        mb.cyl(0.075, 0.14, 12, 'y', (-13.15 if zz == zl else -13.18, 0.62, zz))
+        mb.cyl(0.075, 0.14, 12, 'y', ((-13.15 if zz == zl else -13.18) + dx, 0.62, zz))
     mb.cyl(0.075, 0.16, 12, 'x', (-13.62, 0.57, z), r2=0.065)
     mb.lathe([(0.06, 0.0), (0.14, 0.0), (0.14, 0.02), (0.06, 0.02)], seg=24, c=(-13.76, 0.5, z))
     add(mb.mesh('ac_wires', [m['w_brown'], m['w_blue'], m['w_green'], m['w_yellow'], m['tin']], angle=40), name='ac_wires')
     screw((-13.76, 0.52, z), 'y', 0.075)
 
 
-def housing(inlets, led_z=(-0.8, -1.75, -2.7), led_text=('AC A', 'AC B', 'DC OK'), sticker_size=(9, 3.7), sticker_at=(2, 4.383, 0)):
+def housing(inlets, led_z=(-0.8, -1.75, -2.7), led_text=('AC A', 'AC B', 'DC OK'), sticker_size=(9, 3.7), sticker_at=(2, 4.383, 0),
+            soc_z=(), soc_y=3.15):
     m = mats()
     # bottom tray with folded side flanges
     mb = MB()
@@ -970,6 +1049,7 @@ def housing(inlets, led_z=(-0.8, -1.75, -2.7), led_text=('AC A', 'AC B', 'DC OK'
     holes = honeycomb(1.7, 2.15, 1.56)
     holes += [rrect(w + 0.04, 1.8, 0.06, 3, cx=zz, cz=2.0) for (zz, w) in inlets]
     holes += [rrect(0.34, 0.18, 0.05, 2, cx=zz, cz=3.65) for zz in led_z]
+    holes += [rrect(0.42, 0.16, 0.05, 2, cx=zz, cz=soc_y) for zz in soc_z]
     add(curve_panel('front_panel', rrect(7.5, 4.4, 0.08, 3, cx=0, cz=2.1), holes, 0.12, bevel=0.012, bres=1, plane='zy',
                     c=(-15.0, 0, 0), mats=[m['steel']]), name='front_panel')
     for i, zz in enumerate(led_z):
@@ -978,6 +1058,14 @@ def housing(inlets, led_z=(-0.8, -1.75, -2.7), led_text=('AC A', 'AC B', 'DC OK'
         mb.box(0.2, 0.14, 0.3, (0, 0, 0))
         add(mb.mesh('led_%d' % i, [mat], bevel=0.035, seg=3, bake=True), loc=(-15.07, 3.65, zz), name='led__%d' % i)
         decal(led_text[i], 0.62, 0.14, (-15.063, 3.36, zz), normal='-x', color='#dfe3e8', name='print')
+    for i, zz in enumerate(soc_z):     # battery gauge LED bar (BBU)
+        mat = MAT('socled_%d' % i, 0x223322, rough=0.2, coat=0.5)
+        mb = MB()
+        mb.box(0.2, 0.12, 0.38, (0, 0, 0))
+        add(mb.mesh('socled_%d' % i, [mat], bevel=0.03, seg=3, bake=True), loc=(-15.07, soc_y, zz), name='socled__%d' % i)
+    if soc_z:
+        decal('BATTERY  LEVEL', abs(soc_z[-1] - soc_z[0]) + 0.3, 0.13, (-15.063, soc_y - 0.22, (soc_z[0] + soc_z[-1]) / 2),
+              normal='-x', color='#dfe3e8', name='print')
     # handle
     mb = MB()
     mb.mi = 0

@@ -832,6 +832,7 @@ def export_clean(glb_path, canvas_mats=('pcb_silk', 'sticker'), draco=True):
     (PCB silkscreen, rating label) are unlinked during the export only."""
     lc = bpy.context.view_layer.layer_collection.children.get('render_rig')
     was = lc.exclude if lc else None
+    canvas_mats = tuple(bpy.context.scene.get("canvas_mats", canvas_mats))   # the bench lists its screens here
     if lc:
         lc.exclude = True
     relink = []

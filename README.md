@@ -25,12 +25,17 @@
 
 右上角的「畫質」按鈕可以切換，選擇會記在瀏覽器裡：
 
-- **高**（預設）：Blender 5.3 製作的高細節模型（倒角、逐圈繞線、電容套管印字、IC 接腳、C20 插座、蜂巢風扇網…），燈光和「標準」相同，陰影貼圖解析度較高（4096）。目前 **4.4 kW · 52 V** 機種已換成 Blender 模型，其他機種之後陸續更換。
+- **高**（預設）：Blender 5.3 製作的高細節模型（倒角、逐圈繞線、電容套管印字、IC 接腳、C20 插座、蜂巢風扇網…），燈光和「標準」相同，陰影貼圖解析度較高（4096）。三個機種（3 kW · 12 V、4.4 kW · 52 V、BBU）和 TE 測試台架（治具板、AC 電源、功率分析儀、電子負載、示波器、耐壓測試器）都已換成 Blender 模型。
 - **標準**：網頁內建的簡化模型，適合較弱的電腦或手機。
 
 高細節模型載入失敗時（例如離線或直接開本機檔案），會自動改用簡化模型，所有功能照常。
 
 ![4.4 kW 52 V Blender 模型](blender/renders/dc52_open.jpg)
+![3 kW 12 V Blender 模型](blender/renders/crps12_open.jpg)
+![BBU Blender 模型](blender/renders/bbu_open.jpg)
+![TE 測試台架 Blender 模型](blender/renders/bench_fixture.jpg)
+
+Blender 原始檔和修改方式見 [blender/README.md](blender/README.md)。
 
 ## 怎麼開
 
