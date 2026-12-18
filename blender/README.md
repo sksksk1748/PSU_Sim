@@ -18,7 +18,6 @@
 | `textures/` | 從網頁匯出的 PCB 絲印和上蓋貼紙，只給 Blender 預覽用 |
 | `renders/` | EEVEE 預覽圖 |
 | `../models/dc52.glb` | 網頁載入的模型（Draco 壓縮） |
-| `make_env.py` | 產生 `../models/studio_env.png`：網頁「畫質：高」用的攝影棚環境光，取自 Blender 內附的 studio HDRI（CC0，Poly Haven），存成 RGBM 編碼的 PNG |
 | `../tools/build_artifact.ps1` | 產生 claude.ai artifact 版用的檔案（放在 `.artifact/`，不進 git）。artifact 不能提供 `.glb` 檔，也不能從其他網站下載 Draco 解碼器，所以它會從 `.blend` 重新匯出沒壓縮的 GLB，轉成 base64 存成 `models/dc52_glb.json` |
 
 ## 自己修改模型

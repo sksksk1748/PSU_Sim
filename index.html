@@ -379,7 +379,6 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { RGBMLoader } from 'three/addons/loaders/RGBMLoader.js';
 
 const $ = s => document.querySelector(s);
 const TAU = Math.PI * 2;
@@ -478,14 +477,6 @@ function glbProgress(f) {
   if (!$('#glbPill').hidden && $('#glbPill').className !== 'err') $('#glbPill').textContent = t;
   if (!$('#loading').hidden) $('#loading').textContent = t;
 }
-const roomEnv = scene.environment;
-let studioEnv = null, studioEnvReq = null;
-// Blender's bundled studio HDRI (CC0, Poly Haven) as an RGBM PNG (blender/make_env.py): the light the Blender previews use
-function loadStudioEnv() {
-  return studioEnvReq || (studioEnvReq = new Promise(res => new RGBMLoader().setMaxRange(64).load('models/studio_env.png', t => {
-    t.mapping = THREE.EquirectangularReflectionMapping; studioEnv = pmrem.fromEquirectangular(t).texture; t.dispose(); res(studioEnv);
-  }, undefined, () => res(null))));
-}
 // Hosts that serve no .glb (the claude.ai artifact) map the file in window.PSU_ASSETS to
 // { url, b64: true, size }: a .json file holding { data: <the GLB as base64> } (tools/build_artifact.ps1)
 async function fetchB64Glb(url, size) {
@@ -515,17 +506,17 @@ function fetchGlb(key) {
   if (!file) return Promise.resolve(null);
   const alt = (window.PSU_ASSETS || {})[file], url = alt ? alt.url || alt : file;
   return glbReq[key] || (glbReq[key] = new Promise(res => {
-    const ok = g => loadStudioEnv().then(() => {
+    const ok = g => {
       glbDone[key] = g; res(g); updateQualityBtn();
       // it arrived after the page gave up waiting and built the simple model: swap it in now
       if (ROOT && M.key === key && wantGlb(M) && !builtHq && !glbPending) {
         $('#glbPill').hidden = true; loadModel(key); toast('高細節模型下載完成，已換上 Blender 模型');
       }
-    });
+    };
     const fail = err => {
       console.warn('High-quality model not available, using the built-in one:', url, err);
       glbErr[key] = (err && (err.message || err.type)) || String(err); glbDone[key] = null; res(null);
-      if ((!ROOT || M.key === key) && quality === 'high') glbFailNote(glbErr[key], alt && alt.b64 ? [url, 'models/studio_env.png'] : []);
+      if ((!ROOT || M.key === key) && quality === 'high') glbFailNote(glbErr[key], alt && alt.b64 ? [url] : []);
       updateQualityBtn();
     };
     if (alt && alt.b64) fetchB64Glb(url, alt.size).then(buf => gltfLoader.parse(buf, '', ok, e => fail(new Error('解析：' + ((e && e.message) || e))))).catch(fail);
@@ -1903,7 +1894,6 @@ function buildFromGlb(gltf) {
   const take = (o, grp) => {
     const m = o.material = o.material.clone();
     if (tex[m.name]) { m.map = tex[m.name]; m.color.set(0xffffff); }
-    m.envMapIntensity = m.metalness > 0.5 ? 0.8 : 0.45;   // no specular occlusion in the browser: keep reflections in check
     const flat = m.name === 'pcb_silk' || m.name === 'sticker' || m.name.startsWith('prints_');
     o.castShadow = !flat; o.receiveShadow = true;
     grp.attach(o);
@@ -1946,8 +1936,6 @@ function buildModel() {
   const hq = wantGlb(M) && !!glbDone[M.key];
   if (hq) buildFromGlb(glbDone[M.key]); else M.build();
   builtHq = hq;
-  scene.environment = hq && studioEnv ? studioEnv : roomEnv;   // the Blender models are tuned for the studio light
-  hemi.intensity = hq ? 0.45 : 0.7;
   updateQualityBtn();
   for (const id in comps) {
     const cp = comps[id];

@@ -9,7 +9,7 @@ index.html is wrapped in a full HTML document whose head maps the GLB paths to t
 
     powershell -ExecutionPolicy Bypass -File tools\build_artifact.ps1
 
-Then publish .artifact/index.html, .artifact/models/*_glb.json and .artifact/models/studio_env.png.
+Then publish .artifact/index.html and .artifact/models/*_glb.json.
 #>
 param([string]$Blender = $(if ($env:BLENDER) { $env:BLENDER } else { 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' }))
 $ErrorActionPreference = 'Stop'
@@ -34,7 +34,6 @@ foreach ($glb in Get-ChildItem (Join-Path $root 'models') -Filter *.glb) {
   $assets["models/$name.glb"] = [ordered]@{ url = "models/${name}_glb.json"; b64 = $true; size = $size }
   Write-Output ("models/{0}_glb.json  {1:N1} MB" -f $name, ($size / 1MB))
 }
-Copy-Item (Join-Path $root 'models\studio_env.png') (Join-Path $out 'models\studio_env.png') -Force
 
 $map = ConvertTo-Json $assets -Compress
 $html = [IO.File]::ReadAllText((Join-Path $root 'index.html'), [Text.Encoding]::UTF8)
