@@ -7,6 +7,7 @@
 | 3 kW 12 V CRPS | `crps12.blend` | `../models/crps12.glb` | ![crps12](renders/crps12_open.jpg) |
 | 4.4 kW 52 V | `dc52.blend` | `../models/dc52.glb` | ![dc52](renders/dc52_open.jpg) |
 | BBU 電池備援 | `bbu.blend` | `../models/bbu.glb` | ![bbu](renders/bbu_open.jpg) |
+| 52 V 機櫃 Rack | `rack.blend` | `../models/rack.glb` | ![rack](renders/rack_hero.jpg) |
 | TE 測試台架（52 V 用） | `bench.blend` | `../models/bench.glb` | ![bench](renders/bench_fixture.jpg) |
 
 「畫質：標準」和直接雙擊 `index.html` 開啟時，用的是網頁內建的簡化模型。
@@ -16,7 +17,7 @@
 | 檔案 | 用途 |
 |---|---|
 | `<model>.blend` | 各模型的 Blender 檔，可以直接打開修改 |
-| `build_<model>.py` | 產生 `<model>.blend` 的腳本，零件位置和尺寸都和 `index.html` 的簡化模型一樣：`build_crps12.py` ↔ `MODEL_A.build()`、`build_dc52.py` ↔ `MODEL_B.build()`、`build_bbu.py` ↔ `MODEL_C.build()`、`build_bench.py` ↔ `buildFixture()` |
+| `build_<model>.py` | 產生 `<model>.blend` 的腳本，零件位置和尺寸都和 `index.html` 的簡化模型一樣：`build_crps12.py` ↔ `MODEL_A.build()`、`build_dc52.py` ↔ `MODEL_B.build()`、`build_bbu.py` ↔ `MODEL_C.build()`、`build_rack.py` ↔ `MODEL_R.build()`、`build_bench.py` ↔ `buildFixture()` |
 | `lib/core.py` | 共用工具：座標換算、材質、倒角、印字貼圖、預覽算圖、匯出 GLB |
 | `lib/parts.py` | 零件產生器：TO-247、散熱片、環形電感、變壓器、電容、IC、繼電器、C20 插座、風扇、外殼… |
 | `export_glb.py` | 把（改過的）`.blend` 匯出成網頁用的 GLB |
@@ -57,6 +58,16 @@
 | 材質 `sticker` | 上蓋規格貼紙，網頁會換成即時繪製的貼紙 |
 | `socled__0`…`socled__4` | BBU 前面板的電量燈 |
 | 材質 `cellcap` | BBU 電芯頂端的絕緣環，網頁依電量改顏色 |
+
+52 V 機櫃（`rack.blend`）另外用到：
+
+| 名稱 | 用途 |
+|---|---|
+| `grp__psu_0`…`grp__psu_5`、`grp__bbu_0`…`grp__bbu_5`（empty） | 電源架上的 PSU 和 BBU 架上的 BBU，機櫃供電模擬拔出時整組往前滑出 |
+| `rled__psu_<i>`、`rled__bbu_<i>`、`rled__srv_0`…`rled__srv_13` | PSU、BBU 和運算節點的狀態燈，網頁依模擬狀態改顏色 |
+| `part__frame` 底下的 `cover`（empty） | 側板、頂板和背門，開外殼時淡出 |
+
+`grp__` 底下的網格和每個狀態燈都要用自己的網格資料（不能是 linked duplicate）。共用網格資料的物件匯出時會合併成一個 GPU instancing 網格，就沒辦法單獨滑出或變色。機櫃的比例比 PSU 小，1 單位約 8 cm。
 
 TE 測試台架（`bench.blend`）另外用到：
 

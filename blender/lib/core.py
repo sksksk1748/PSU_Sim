@@ -497,7 +497,8 @@ def circle(r, n=32, cx=0.0, cz=0.0):
 
 def curve_panel(name, outline, holes, depth, bevel=0.0, bres=1, plane='zy', c=(0, 0, 0), mats=()):
     """Sheet with holes from a filled 2D curve (outline + hole loops), extruded to 'depth'.
-    plane 'zy': points are (z, y), thickness along x. 'xz': points are (x, z), thickness along y."""
+    plane 'zy': points are (z, y), thickness along x. 'xz': points are (x, z), thickness along y.
+    'xy': points are (x, y), thickness along z (a front panel)."""
     cu = bpy.data.curves.new(name + '_cv', 'CURVE')
     cu.dimensions = '2D'
     cu.fill_mode = 'BOTH' if depth > 0 else 'FRONT'
@@ -519,7 +520,7 @@ def curve_panel(name, outline, holes, depth, bevel=0.0, bres=1, plane='zy', c=(0
     bm = bmesh.new()
     bm.from_mesh(me)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
-    M = Matrix(((0, 0, 1), (0, 1, 0), (1, 0, 0))) if plane == 'zy' else Matrix(((1, 0, 0), (0, 0, 1), (0, 1, 0)))
+    M = {'zy': Matrix(((0, 0, 1), (0, 1, 0), (1, 0, 0))), 'xy': Matrix.Identity(3)}.get(plane, Matrix(((1, 0, 0), (0, 0, 1), (0, 1, 0))))
     bmesh.ops.transform(bm, matrix=M.to_4x4(), verts=bm.verts)
     bmesh.ops.translate(bm, vec=c, verts=bm.verts)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -530,7 +531,7 @@ def curve_panel(name, outline, holes, depth, bevel=0.0, bres=1, plane='zy', c=(0
         me.materials.append(m)
     me.shade_smooth()
     me.set_sharp_from_angle(angle=math.radians(35))
-    ax = 0 if plane == "zy" else 1
+    ax = {'zy': 0, 'xy': 2}.get(plane, 1)
     for p in me.polygons:
         if abs(p.normal[ax]) > 0.999:
             p.use_smooth = False

@@ -98,6 +98,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .feed.off span::before{background:var(--bad);box-shadow:0 0 8px var(--bad)}
 .feed small{color:var(--muted);font-size:11px}
 .scn{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.scn.three{grid-template-columns:1fr 1fr 1fr}
+.slots{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:6px}
+.slot{padding:6px 2px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);display:flex;flex-direction:column;align-items:center;gap:2px}
+.slot b{font:700 12px/1 var(--f-display)}
+.slot span{font-size:10.5px;color:var(--ok)}
+.slot.off{border-color:rgba(255,77,94,.5);background:rgba(255,77,94,.08)}
+.slot.off span{color:var(--bad)}
 .scn .btn{font-size:12px;padding:7px 6px}
 .readouts{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:0}
 .readouts div{background:#0f161e;padding:7px 9px;display:flex;flex-direction:column;gap:2px}
@@ -200,7 +207,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 .keys{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13px;color:var(--muted)}
 .keys kbd{font:600 11px var(--f-mono);background:#1d2733;border:1px solid #33435a;border-bottom-width:2px;border-radius:4px;padding:2px 6px;margin-right:6px;color:var(--fg)}
 .intro-card .fine{font-size:11.5px;color:#76879a;line-height:1.6}
-.pick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pick{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .pick button{display:flex;flex-direction:column;gap:6px;text-align:left;padding:14px;border-radius:10px;border:1px solid #33445a;background:#141d27;min-width:0}
 .pick button:hover{border-color:var(--ac);background:#1a2531}
 .pick b{font:700 18px/1.15 var(--f-display)}
@@ -304,6 +311,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
         <option value="crps12">3 kW · 12 V（雙輸入 ATS）</option>
         <option value="dc52">4.4 kW · 52 V（資料中心）</option>
         <option value="bbu">BBU 電池備援（52 V 匯流排）</option>
+        <option value="rack">52 V 機櫃 Rack（電源架 + BBU）</option>
       </select>
     </div>
     <nav class="tabs glass" role="tablist" aria-label="模式">
@@ -339,9 +347,9 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 
   <div id="intro">
     <div class="intro-card glass">
-      <span class="eyebrow">伺服器電源教學模型 · 兩種機種</span>
+      <span class="eyebrow">伺服器電源教學模型 · 四種模型</span>
       <h2>把伺服器電源打開來看</h2>
-      <p>選一個機種開始拆解。電源 (PSU) 的電能從前面板的 AC 輸入進來，一路往後走到輸出端；BBU 則是電池和 52 V 匯流排之間雙向流動。每個零件都可以點開來看，也可以隨時在上方切換機種比較差異。</p>
+      <p>選一個機種開始拆解。電源 (PSU) 的電能從前面板的 AC 輸入進來，一路往後走到輸出端；BBU 則是電池和 52 V 匯流排之間雙向流動；機櫃把 PSU 和 BBU 裝在一起，看電怎麼送到每台伺服器。每個零件都可以點開來看，也可以隨時在上方切換機種比較差異。</p>
       <div class="pick">
         <button data-pick="crps12"><b>3 kW · 12 V</b><i class="hqtag">Blender 高細節模型</i><span>1U CRPS 外形，雙 AC 輸入、內建 ATS，金手指輸出 12 V。</span>
           <span class="flowline"><b style="background:#ffb547">AC×2</b>→<b style="background:#ffb547">ATS</b>→<b style="background:#ff8a3d">整流</b>→<b style="background:#ff6b3d">PFC</b>→<b style="background:#b48cff">LLC</b>→<b style="background:#2fd4b5">12 V</b></span></button>
@@ -349,6 +357,8 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
           <span class="flowline"><b style="background:#ffb547">AC×2</b>→<b style="background:#ffb547">ATS</b>→<b style="background:#ff6b3d">圖騰柱 PFC</b>→<b style="background:#b48cff">LLC×2</b>→<b style="background:#2fd4b5">52 V</b>→<b style="background:#5aa9ff">BBU</b></span></button>
         <button data-pick="bbu"><b>BBU 電池備援</b><i class="hqtag">Blender 高細節模型</i><span>掛在 52 V 匯流排上的鋰電池備援單元。AC 斷電時放電撐住機櫃，平時從匯流排充電。</span>
           <span class="flowline"><b style="background:#8bd17c">電芯 14S8P</b>→<b style="background:#8bd17c">BMS</b>→<b style="background:#b48cff">雙向 DC-DC</b>⇄<b style="background:#2fd4b5">52 V</b></span></button>
+        <button data-pick="rack"><b>52 V 機櫃 Rack</b><i class="hqtag">Blender 高細節模型</i><span>把 52 V PSU 和 BBU 裝進機櫃：電源架 6 台 PSU（N+1）、BBU 架、背面的垂直 52 V 匯流排和 14 台伺服器。</span>
+          <span class="flowline"><b style="background:#ffb547">三相 A/B</b>→<b style="background:#ff6b3d">PSU×6</b>→<b style="background:#2fd4b5">52 V 匯流排</b>→<b style="background:#5aa9ff">12 V</b>→<b style="background:#ff8fb1">CPU</b></span></button>
       </div>
       <ul class="keys">
         <li><kbd>左鍵拖曳</kbd>旋轉</li>
@@ -356,7 +366,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
         <li><kbd>滾輪</kbd>縮放</li>
         <li><kbd>點擊</kbd>查看零件</li>
       </ul>
-      <p class="fine">兩台都是依公開架構製作的通用示意模型，不代表任何特定廠商或客戶的產品；尺寸、零件數量與數值經過簡化，實際設計依規格而異。</p>
+      <p class="fine">全部都是依公開架構製作的通用示意模型，不代表任何特定廠商或客戶的產品；尺寸、零件數量與數值經過簡化，實際設計依規格而異。</p>
     </div>
   </div>
   <div id="loading">載入 3D 引擎中…</div>
@@ -394,8 +404,11 @@ const ZONES = {
   conv:      { name: '雙向轉換 / 匯流排側', color: '#2fd4b5' },
   control:   { name: '數位控制',       color: '#5aa9ff' },
   mech:      { name: '機構 / 散熱',    color: '#9aa6b2' },
+  shelf:     { name: '電源架 · AC → 52 V', color: '#ff6b3d' },
+  bus:       { name: '52 V 配電',      color: '#2fd4b5' },
+  load:      { name: '伺服器與網路（負載）', color: '#ff8fb1' },
 };
-const ZONE_ORDER = ['ac', 'primary', 'iso', 'secondary', 'battery', 'conv', 'control', 'mech'];
+const ZONE_ORDER = ['ac', 'primary', 'iso', 'secondary', 'shelf', 'bus', 'battery', 'conv', 'load', 'control', 'mech'];
 
 /* waveform helpers */
 const nz = x => Math.sin(x * 1371.3) * 0.5 + Math.sin(x * 2903.7 + 1.3) * 0.3 + Math.sin(x * 6007.1 + 0.7) * 0.2;
@@ -433,8 +446,9 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 400);
-const HOME_T = new THREE.Vector3(0, 1.4, 0);
-const HOME_P = new THREE.Vector3(-7, 17, 25);
+const HOME0 = { pos: [-7, 17, 25], target: [0, 1.4, 0] };   // the PSUs; a model with its own scale sets M.home
+const HOME_T = new THREE.Vector3(...HOME0.target);
+const HOME_P = new THREE.Vector3(...HOME0.pos);
 camera.position.copy(HOME_P);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(HOME_T);
@@ -1824,7 +1838,301 @@ const MODEL_C = {
     setLed(leds[2], s.mode === 'dsg' ? 0x3d8bff : 0);
   },
 };
-const MODELS = { crps12: MODEL_A, dc52: MODEL_B, bbu: MODEL_C };
+/* ================= MODEL R: 52 V rack (power shelf + BBU shelf + vertical busbar + compute trays) =================
+   Own scale: 1 unit ≈ 8 cm. Front of the rack faces +z, the busbar runs up the rear centre (z ≈ −6.65).
+   Tray/shelf rows: compute trays 0–6 below, BBU shelf, power shelf, compute trays 7–13 above, then blanks, RMC, ToR. */
+const RK = {
+  slotX: i => -2.86 + 0.98 * i,                                   // PSU / BBU slot centres (6 per shelf)
+  trayY: i => i < 7 ? 1.3 + i * 1.2 : 12.1 + (i - 7) * 1.2,      // bottom of compute tray i
+  H: 1.1, bbuY: 9.7, psuY: 10.9, zF: 6.5, zB: -6.0,
+};
+let rackLeds = {}, rackSlots = {};
+const RK_PSU_KW = 4.4, RK_BBU_KW = 18, RK_BBU_KWH = 6, RK_CHG_KW = 2.1;
+const MODEL_R = {
+  key: 'rack', glb: 'models/rack.glb', simKind: 'rack', simTab: '機櫃供電模擬', zoneBtn: '功能分區', noun: '這個機櫃',
+  eyebrow: 'Open Rack 風格 52 V 機櫃 · 教學模型',
+  storeKey: 'psu-lab-visited-rack',
+  home: { pos: [-17, 21, 36], target: [0, 12.5, 0] },
+  bulkNode: 7,
+  zoneBoxes: [
+    [-3.5, 3.5, 0xff8fb1, '運算區（上）', { y0: 12.05, y1: 20.45, z0: -6.05, z1: 6.6, at: [-5.6, 16.25, 6.6] }],
+    [-3.5, 3.5, 0xff6b3d, '電源區：電源架 + BBU 架', { y0: 9.65, y1: 12.05, z0: -6.05, z1: 6.6, at: [-6.4, 10.85, 6.6] }],
+    [-3.5, 3.5, 0xff8fb1, '運算區（下）', { y0: 1.25, y1: 9.65, z0: -6.05, z1: 6.6, at: [-5.6, 5.45, 6.6] }],
+    [-3.5, 3.5, 0x5aa9ff, '網路與管理', { y0: 24.05, y1: 25.35, z0: -6.05, z1: 6.6, at: [-5.6, 24.7, 6.6] }],
+    [-0.55, 0.55, 0x2fd4b5, '52 V 匯流排', { y0: 1.0, y1: 21.5, z0: -7.05, z1: -6.25, at: [0, 22.4, -6.65] }],
+  ],
+  legend: [['#ffb547', 'AC 三相 / 單相'], ['#ff6b3d', 'PSU 轉換'], ['#2fd4b5', '52 V 匯流排'], ['#5aa9ff', '12 V'], ['#ff8fb1', 'CPU 核心電壓'], ['#8bd17c', 'BBU 備援']],
+  flowLead: '電從機櫃上方的兩條三相電纜進來，經電源架的 6 台 PSU 轉成 52 V，送上背面的垂直匯流排，再由每台伺服器的匯流排夾取電、一路降到 CPU 的電壓。選最後一級「BBU 備援」，看 AC 中斷時電怎麼走。',
+  exploreNote: () => `<p class="note"><b>機櫃裡的三層保護：</b>① 每台 PSU 都接 A、B 兩路 AC，單路斷電由 PSU 內的 ATS 處理；② 6 台 PSU 只需要 5 台的容量 (N+1)，壞一台照常運作；③ 兩路都斷時由 BBU 撐住 52 V 匯流排。點 PSU 或 BBU 的說明卡，可以直接打開它們的拆解模型。</p>`,
+  stages: [
+    { name: 'AC 饋線 A / B',      v: '三相 400 V · 兩路獨立',     comps: ['feeds'], wave: 'ac3' },
+    { name: '電源架 AC 輸入',      v: '三相 → 單相 · 相位平衡',     comps: ['acin'], wave: 'phase' },
+    { name: 'PSU ×6（N+1）',       v: 'AC → 52 V · 均流',          comps: ['psu', 'psc'], wave: 'share' },
+    { name: '52 V 匯流排',         v: '垂直銅排 · 約 350 A',        comps: ['busbar'], wave: 'bus' },
+    { name: '匯流排夾',            v: '盲插 · 熱插拔',              comps: ['clips'], wave: 'clip' },
+    { name: '伺服器 IBC',          v: '52 V → 12 V',               comps: ['ibc'], wave: 'ibc' },
+    { name: 'VRM → CPU',           v: '12 V → 約 0.8 V',            comps: ['srv'], wave: 'vrm' },
+    { name: 'BBU 備援',            v: 'AC 中斷時 · 50 V',           comps: ['bbu'], wave: 'bbu' },
+  ],
+  stageColors: ['#ffb547', '#ffb547', '#ff6b3d', '#2fd4b5', '#2fd4b5', '#5aa9ff', '#ff8fb1', '#8bd17c'],
+  stageKinds: ['ac', 'ac', 'hf', 'dc', 'dc', 'hf', 'dc', 'dc'],
+  nodes: [
+    [0, 11.45, -5.2, 1], [-0.6, 11.6, -3.6, 1], [-1.05, 11.6, -2.4, 2], [-1.05, 11.6, 5.8, 2], [-0.9, 11.45, 6.2, 2], [-0.75, 11.3, 5.8, 2],
+    [-0.75, 11.3, -2.4, 2], [-0.3, 11.1, -4.5, 3], [0, 11.1, -6.2, 3], [-0.3, 11.3, -6.65, 3], [-0.3, 14.0, -6.65, 3],
+    [-0.3, 16.25, -6.65, 4], [0, 16.25, -6.2, 4], [0, 16.3, -5.4, 5], [-0.4, 16.35, -4.4, 5], [-1.2, 16.4, -2.8, 6], [-1.6, 16.45, 0.2, 6], [-1.6, 16.45, 2.2, 6],
+  ],
+  feeds: {
+    A: [[-3.2, 31, -6.9], [-3.2, 26.4, -6.9], [-3.2, 14, -6.95], [-3.05, 12.2, -7.0], [-2.6, 11.45, -7.0], [-1.6, 11.45, -5.8], [-0.2, 11.45, -5.2]],
+    B: [[3.2, 31, -6.9], [3.2, 26.4, -6.9], [3.2, 14, -6.95], [3.05, 12.2, -7.0], [2.6, 11.45, -7.0], [1.6, 11.45, -5.8], [0.2, 11.45, -5.2]],
+    BBU: [[-0.9, 10.25, 5.6], [-0.9, 10.25, -2.2], [-0.4, 10.2, -4.5], [0, 10.25, -6.2], [-0.3, 10.4, -6.65], [-0.3, 11.2, -6.65]],
+  },
+  feedStage: { BBU: 7 },
+  feedLabels: [['A', 0, [-3.2, 28.4, -6.9]], ['B', 0, [3.2, 28.4, -6.9]]],
+  busLabel: true, busLabelAt: [0, 22.6, -6.65], socLabelAt: [0, 9.15, 7.6],
+  atsView: { pos: [-20, 22, 42], target: [0, 12.5, 0] },
+  flowXray: true,   // the flow runs inside closed modules and behind the trays: draw it on top
+  defs: [
+   { id:'feeds', zone:'ac', name:'AC 饋線 Feed A / B', en:'Dual AC Feeds · 3-phase Whips', stage:0, explode:[0,1.5,0], labelAt:[-3.2,29.0,-6.9], focus:[0,22,-6.5,26],
+     desc:'從機房上方配電（母線槽或配電盤）拉下來的兩條三相電纜。Feed A 和 Feed B 接到兩條獨立的上游（例如兩台不同的 UPS 或配電盤），任何一路檢修或故障，另一路還能供電。每條都是三相五線：L1、L2、L3、N、PE。',
+     specs:[['電壓','三相 400 V 線電壓 / 230 V 相電壓（依地區而異）'],['導線','L1、L2、L3 + N + PE'],['冗餘','A / B 兩路獨立'],['容量','每一路都要能單獨扛起整櫃負載']],
+     tip:'兩路電纜要走不同路徑、接到不同的上游。如果都接在同一個開關後面，一次跳脫就兩路同時斷電，A/B 冗餘就失去意義。' },
+   { id:'acin', zone:'ac', name:'電源架 AC 輸入與背板', en:'Power Shelf AC Inputs & Backplane', stage:1, explode:[0,0,-1.2], labelAt:[0,12.6,-5.0], focus:[0,11.4,-4.5,14],
+     desc:'三相電纜接到電源架後方的兩個 AC 輸入連接器（紅色 Feed A、藍色 Feed B）。背板把三相拆成單相（相線對中性線 230 V），平均分給 6 台 PSU：每一相接 2 台，三相電流才會平衡。每台 PSU 都同時接到 A、B 兩路，任一路斷電時，PSU 裡的 ATS 會自己切到另一路。',
+     specs:[['輸入','Feed A、Feed B 各一個三相連接器'],['分配','每相 2 台 PSU（相位平衡）'],['每台 PSU','A / B 兩路 230 V 單相'],['連接','PSU 從前方盲插進背板']],
+     tip:'三相負載不平衡時，中性線上會有電流，上游的變壓器和斷路器也會有一相特別吃重。所以電源架的 PSU 數量通常是 3 的倍數。' },
+   { id:'psu', zone:'shelf', name:'52 V PSU ×6（N+1）', en:'Power Supply Units · 6 × 4.4 kW, N+1', stage:2, explode:[0,0,4.0], link:'dc52', labelAt:[-0.9,12.5,6.6], focus:[0,11.4,4,15],
+     desc:'電源架裡的 6 台 PSU 把 AC 轉成 52 V，輸出全部並聯到同一條匯流排，靠均流 (current sharing) 平均分攤負載。6 台合計 26.4 kW，但機櫃只規劃用 5 台的容量 (22 kW)，多出的 1 台就是 N+1 備援：任何一台故障或拔出，其他 5 台仍扛得住。這就是「4.4 kW · 52 V」機種拆開的那種 PSU。',
+     specs:[['數量','6 台 × 4.4 kW（示意）'],['備援','N+1：5 台的容量就夠'],['輸出','52 V 並聯、均流'],['更換','熱插拔，運作中可抽換']],
+     tip:'均流常用下垂控制 (droop)：輸出電流越大，電壓就稍微降一點，多出來的電流自然被分到其他台。到「機櫃供電模擬」拔掉幾台試試。' },
+   { id:'psc', zone:'control', name:'電源架控制器', en:'Power Shelf Controller (PSC)', stage:2, explode:[0,0,4.0], labelAt:[3.0,12.5,6.6],
+     desc:'電源架的管理模組。透過 PMBus / I²C 讀取每台 PSU 的電壓、電流、溫度和告警，計算整架的輸出並回報給機櫃管理控制器 (RMC)。PSU 的韌體更新也由它執行。',
+     specs:[['下行','PMBus / I²C 到每台 PSU'],['上行','乙太網路或 I²C 到 RMC'],['功能','監控、告警、開關機、韌體更新']],
+     tip:'在機櫃上更新 PSU 韌體要「滾動式」一台一台來，而且先確認剩下的 PSU 扛得住負載，否則更新中的那台重開機時，其他台可能被拖垮。' },
+   { id:'bbu', zone:'battery', name:'BBU ×6（電池架）', en:'Battery Backup Units · 6 × 3 kW', stage:7, explode:[0,0,4.0], link:'bbu', labelAt:[-0.9,9.3,6.6], focus:[0,10.2,4,15],
+     desc:'緊鄰電源架、夾在同一條 52 V 匯流排上的 6 台 BBU。平常由 PSU 供電並充電；兩路 AC 都中斷時，匯流排降到約 50 V，BBU 在數毫秒內接手放電，撐到 AC 恢復或發電機啟動。這就是「BBU 電池備援」機種拆開的那種模組。',
+     specs:[['數量','6 台 × 3 kW（示意）'],['備援功率','18 kW'],['容量','6 × 1.0 kWh：18 kW 約撐 20 分鐘（示意）'],['位置','電源架正下方，夾在匯流排上']],
+     tip:'BBU 的放電功率要大於機櫃負載。負載超過 18 kW 時，就算電池還有電也撐不住，RMC 必須先讓伺服器限功率。' },
+   { id:'busbar', zone:'bus', name:'52 V 垂直匯流排', en:'Vertical 52 V Busbar (+52 V / RTN)', stage:3, explode:[0,0,-2.0], labelAt:[0,21.9,-6.65], focus:[0,11,-6.6,30],
+     desc:'機櫃背面正中央的兩條直立銅排：一條 +52 V、一條回流 (RTN)，中間用絕緣件隔開。電源架、BBU 和所有伺服器都直接夾在上面，取代一條條電源線。18 kW 在 52 V 時約 350 A，所以銅排要夠厚。電源架放在機櫃中段，電流往上、往下各走一半，壓降和發熱都比較小。',
+     specs:[['電壓','52 V（約 48–54 V）'],['電流','18 kW ≈ 350 A'],['結構','+52 V / RTN 兩條銅排 + 絕緣件'],['位置','機櫃後方中央，貫穿上下']],
+     tip:'為什麼用 48 V 級而不是 12 V？同樣 18 kW，12 V 要約 1500 A。損耗是 I²R，電流變成 4 倍，損耗就變成 16 倍。' },
+   { id:'clips', zone:'bus', name:'匯流排夾（盲插連接器）', en:'Busbar Clips · Blind-mate Connectors', stage:4, explode:[0,0,1.0], labelAt:[0,17.4,-6.3], focus:[0,16,-6.2,10],
+     desc:'每台伺服器、電源架和 BBU 架後方中央的連接器。整台推進機櫃時，夾子直接咬住匯流排，不需要另外接電源線（盲插）。伺服器這一側有熱插拔控制器，先限制湧入電流，等內部電容充好才完全導通。',
+     specs:[['接法','從前方推入，自動對準'],['電流','每個數十到上百 A'],['保護','熱插拔控制、預充']],
+     tip:'夾子和銅排的接觸電阻要很低，接觸不良時，大電流會讓它發熱甚至燒蝕。所以夾子用彈簧片維持壓力，銅排表面常鍍錫或鍍銀。' },
+   { id:'ibc', zone:'load', name:'伺服器 IBC（52 V → 12 V）', en:'Intermediate Bus Converters', stage:5, explode:[0,0,0], labelAt:[0,17.5,-4.9], focus:[0,16,-4.9,10],
+     desc:'每台伺服器後方、緊接在匯流排夾後面的電源轉換模組，把 52 V 降到 12 V 給主機板。整個機櫃都在 60 V 以下 (SELV)，所以常用不隔離的高效率轉換器，效率約 97–98%。',
+     specs:[['輸入','40–60 V'],['輸出','12 V（也有直接轉成更低電壓的設計）'],['效率','約 97–98%'],['位置','匯流排夾後方']],
+     tip:'也有架構跳過 12 V，直接從 48 V 級轉到 CPU 電壓：少一級轉換，就少一次損耗。' },
+   { id:'srv', zone:'load', name:'運算節點 ×14', en:'Compute Trays (Servers)', stage:6, explode:[0,0,3.2], labelAt:[-1.6,20.9,6.6], focus:[0,11,2,30],
+     desc:'機櫃的負載：14 台伺服器，每台兩顆 CPU、記憶體和網路卡。電從後方的匯流排夾進來，經 IBC 降到 12 V，再由主機板上的 VRM 轉成 CPU 需要的約 0.8 V。冷空氣從前方吸入、熱空氣從後方排出。',
+     specs:[['數量','14 台（上 7、下 7）'],['每台功率','約 1.0–1.3 kW（示意）'],['電源路徑','52 V → 12 V → 約 0.8 V'],['氣流','前進後出']],
+     tip:'CPU 的負載在微秒內就能從閒置跳到滿載，所以 VRM、IBC、匯流排到 PSU 每一級都要有夠快的動態響應和夠多的電容。' },
+   { id:'tor', zone:'load', name:'ToR 網路交換器', en:'Top-of-Rack Network Switch', stage:null, explode:[0,0,2.0], labelAt:[0,25.9,6.6], focus:[1,24,4,13],
+     desc:'機櫃頂部的網路交換器，每台伺服器的網路線都沿右側的理線槽接到這裡，再往上連到資料中心網路。它同樣用 52 V 供電，所以 AC 中斷時也在 BBU 的保護範圍內。',
+     specs:[['連接','每台伺服器 1–2 條'],['供電','52 V'],['位置','機櫃最上方']],
+     tip:'交換器斷電，整櫃伺服器就算還開著也連不上網路。所以它一定要和伺服器在同一個備援範圍內。' },
+   { id:'rmc', zone:'control', name:'機櫃管理控制器', en:'Rack Management Controller (RMC)', stage:null, explode:[0,0,2.0], labelAt:[-1.5,24.9,6.6], focus:[0,23,4,13],
+     desc:'整個機櫃的管理中心：收集電源架、BBU 和每台伺服器 BMC 的狀態，容量不足時要求伺服器限功率 (power capping)，並把告警送到資料中心的管理系統。',
+     specs:[['資料來源','PSC、BBU、伺服器 BMC'],['動作','限功率、告警、事件紀錄'],['介面','乙太網路 / I²C（依設計）']],
+     tip:'限功率是最後一道防線：PSU 或 BBU 的容量不夠時，與其讓匯流排崩潰、整櫃斷電，不如讓 CPU 降頻少用一點電。' },
+   { id:'blank', zone:'mech', name:'盲板', en:'Blanking Panels', stage:null, explode:[0,0,1.5], labelAt:[-1.5,24.0,6.6],
+     desc:'沒有裝設備的空位要用盲板封起來。伺服器從前方吸冷空氣、後方排熱空氣；空位沒有封住時，後方的熱風會從空位繞回前方再被吸進去（熱回流），讓上方伺服器的進風溫度升高。',
+     specs:[['作用','隔開冷、熱通道'],['材質','金屬或塑膠'],['安裝','免工具卡扣']],
+     tip:'一片很便宜的盲板，就能讓附近伺服器的進風溫度降好幾度。' },
+   { id:'pe', zone:'mech', name:'保護接地 (PE)', en:'Protective Earth Bonding', stage:null, explode:[0,0,-1.0], labelAt:[-2.0,2.0,-6.9], focus:[-2,1.5,-6.5,12],
+     desc:'機櫃框架、側板、門和每台設備的外殼都要接到保護接地 (PE)。萬一 AC 碰到金屬外殼，故障電流會經 PE 流回去，讓上游的斷路器跳脫，人摸到機櫃才不會觸電。底部後方的接地銅排再接到機房的接地系統。',
+     specs:[['導線','綠 / 黃'],['跨接','框架、側板、門都要接'],['測試','接地連續性（見 4.4 kW 機種的 TE 測試 SAF-04）']],
+     tip:'側板和門要用接地線跨接到框架，因為鉸鏈和烤漆面的接觸並不可靠。' },
+   { id:'frame', zone:'mech', name:'機櫃框架與外板', en:'Rack Frame, Panels & Casters', stage:null, explode:[0,0,0], labelAt:[-3.75,27.4,7.0], focus:[0,13,0,40],
+     desc:'鋼製框架、前後安裝立柱、側板和後門。底部的腳輪方便推動，到定位後放下調整腳撐住重量。裝滿伺服器和電池的機櫃可能超過 1 公噸，搬運時要注意重心。',
+     specs:[['高度','約 2.2 m（示意）'],['寬度','約 600 mm'],['承重','可達 1000 kg 以上（依設計）']],
+     tip:'機櫃到位後一定要放下調整腳或固定好。只靠腳輪的機櫃，在地震或碰撞時可能移動甚至傾倒。' },
+  ],
+  subs: {
+    feeds: [['Feed A 三相電纜', -3.2, 27.2, -6.9], ['Feed B 三相電纜', 3.2, 27.2, -6.9], ['上方線槽', 0, 31.4, -6.9]],
+    acin: [['Feed A 輸入（紅）', -2.6, 12.0, -6.9], ['Feed B 輸入（藍）', 2.6, 12.0, -6.9], ['背板：三相拆成單相', 0, 12.0, -2.7]],
+    psu: [['PSU1', RK.slotX(0), 12.1, 6.55], ['PSU6（N+1 的那一台）', RK.slotX(5), 12.1, 6.55], ['狀態 LED', RK.slotX(2) - 0.3, 11.9, 6.6]],
+    psc: [['狀態顯示 / 管理網路埠', 3.0, 11.9, 6.6]],
+    bbu: [['BBU1', RK.slotX(0), 10.9, 6.55], ['電量 / 狀態 LED', RK.slotX(2) - 0.3, 10.7, 6.6]],
+    busbar: [['+52 V', -0.3, 20.6, -6.65], ['RTN（回流）', 0.3, 20.6, -6.65], ['絕緣件', 0, 19.8, -6.95]],
+    clips: [['電源架的夾子', 0, 11.6, -6.3], ['伺服器的夾子', 0, 15.9, -6.3]],
+    ibc: [['IBC 52 V → 12 V', 0, 16.4, -4.9]],
+    srv: [['CPU 散熱片 ×2', -1.6, 16.6, 1.2], ['記憶體', 0.15, 16.6, 1.2], ['風扇', 0.8, 16.7, -2.6], ['網路埠', 3.0, 15.95, 6.6]],
+    tor: [['網路埠', -1, 25.0, 6.6], ['往上連到資料中心網路', 0, 26.0, -6.0]],
+    rmc: [['管理網路', -2.5, 24.35, 6.6]],
+    pe: [['接地銅排', -2.0, 1.3, -6.75], ['接到機房接地', -2.6, 0.3, -7.3]],
+    frame: [['腳輪', -3.3, 0.3, 6.5], ['調整腳', 3.0, 0.3, 6.0], ['安裝立柱', 3.55, 18, 6.75]],
+  },
+  questions: [
+   { q:'機櫃裡把 AC 轉成 52 V 的是哪些模組？', a:['psu'], ex:'電源架上的 6 台 PSU，輸出並聯到 52 V 匯流排，N+1 備援。' },
+   { q:'兩路 AC 都中斷時，接手撐住 52 V 匯流排的是？', a:['bbu'], ex:'BBU 架上的 6 台 BBU，合計 18 kW 放電能力。' },
+   { q:'取代一條條電源線、把 52 V 送到每台伺服器的是？', a:['busbar'], ex:'機櫃背面中央的垂直匯流排（+52 V / RTN 兩條銅排）。' },
+   { q:'伺服器推進機櫃時，直接咬住匯流排取電的是？', a:['clips'], ex:'匯流排夾（盲插連接器），伺服器側有熱插拔控制。' },
+   { q:'把 52 V 降到 12 V 給主機板的是？', a:['ibc'], ex:'每台伺服器後方的 IBC（中間匯流排轉換器）。' },
+   { q:'讀取每台 PSU 的電壓電流、也負責 PSU 韌體更新的是？', a:['psc'], ex:'電源架控制器 (PSC)，經 PMBus 連到每台 PSU。' },
+   { q:'容量不足時，要求伺服器限功率的是？', a:['rmc'], ex:'機櫃管理控制器 (RMC)。' },
+   { q:'三相電在哪裡被拆成單相、平均分給 6 台 PSU？', a:['acin'], ex:'電源架的 AC 輸入與背板：每一相接 2 台 PSU。' },
+   { q:'從兩條獨立上游拉下來的三相電纜是？', a:['feeds'], ex:'AC 饋線 Feed A / B，任一路故障另一路還能供電。' },
+   { q:'空位不封起來會造成熱回流，應該裝什麼？', a:['blank'], ex:'盲板，把冷、熱通道隔開。' },
+   { q:'AC 碰到外殼時，讓故障電流流回去、使斷路器跳脫的是？', a:['pe'], ex:'保護接地 (PE)：框架、側板、門和設備外殼都要接。' },
+   { q:'每台伺服器的網路線都接到哪裡？', a:['tor'], ex:'機櫃頂部的 ToR 網路交換器。' },
+   { q:'機櫃的負載：兩顆 CPU、前進後出風的是？', a:['srv'], ex:'運算節點 (compute tray)，上下各 7 台。' },
+  ],
+  waves: {
+    ac3: { tdiv: '5 ms/div', note: '三相電：三條相線的電壓相位各差 120°，任何瞬間三者相加都是零。線電壓 400 V、相電壓 230 V（依地區而異）。', ch: [
+      { n: 'L1', v: '230 V 相電壓', c: '#ffb547', f: (x, p) => 0.75 * Math.sin(TAU * (2.5 * x - p * 0.05)) },
+      { n: 'L2', v: '相差 120°', c: '#ff6b3d', f: (x, p) => 0.75 * Math.sin(TAU * (2.5 * x - p * 0.05) - TAU / 3) },
+      { n: 'L3', v: '相差 240°', c: '#5ad1ff', f: (x, p) => 0.75 * Math.sin(TAU * (2.5 * x - p * 0.05) + TAU / 3) }] },
+    phase: { tdiv: '5 ms/div', note: '每一相接 2 台 PSU，三相電流一樣大、相位各差 120°，流回中性線時互相抵消。PSU 有 PFC，所以電流是正弦波，而且和電壓同相。', ch: [
+      { n: 'I L1（PSU1 + 2）', v: '≈ 26 A', c: '#ffb547', f: (x, p) => 0.25 + 0.5 * Math.sin(TAU * (2.5 * x - p * 0.05)) },
+      { n: 'I L2（PSU3 + 4）', v: '', c: '#ff6b3d', f: (x, p) => 0.25 + 0.5 * Math.sin(TAU * (2.5 * x - p * 0.05) - TAU / 3) },
+      { n: 'I L3（PSU5 + 6）', v: '', c: '#5ad1ff', f: (x, p) => 0.25 + 0.5 * Math.sin(TAU * (2.5 * x - p * 0.05) + TAU / 3) },
+      { n: 'I N 中性線', v: '≈ 0 A', c: '#c6d1dc', f: (x, p) => -0.75 + 0.015 * nz(x + p * 0.002) }] },
+    share: { tdiv: '1 s/div', note: '6 台 PSU 輸出並聯，用下垂控制均流，每台約 3.0 kW。中途拔掉 PSU6：它的電流歸零，其他 5 台在幾毫秒內各增加到約 3.6 kW，匯流排只出現一個小凹陷。', ch: [
+      { n: 'PSU1–5 輸出電流', v: '58 → 69 A', c: '#ff6b3d', f: (x, p) => (x < 0.5 ? 0.2 : 0.2 + 0.1 * (1 - Math.exp(-(x - 0.5) * 80))) + 0.008 * nz(x + p * 0.001) },
+      { n: 'PSU6（中途拔出）', v: '58 → 0 A', c: '#ffd166', f: (x, p) => (x < 0.5 ? 0.17 : -0.3 + 0.47 * Math.exp(-(x - 0.5) * 80)) + 0.008 * nz(x + 0.3 + p * 0.001) },
+      { n: 'Vbus', v: '52 V', c: '#2fd4b5', f: (x) => -0.7 - (x > 0.5 ? 0.1 * Math.exp(-(x - 0.5) * 50) : 0) },
+    ] },
+    bus: { tdiv: '2 ms/div', note: '負載從 10 kW 跳到 18 kW。匯流排越長、電流越大，壓降越明顯：最上層伺服器量到的電壓比電源架處低。電源架放在機櫃中段，就是為了讓最遠的距離只有一半。', ch: [
+      { n: 'Vbus @ 電源架', v: '52.0 V', c: '#2fd4b5', f: (x) => 0.55 - (x > 0.4 ? 0.05 + 0.1 * Math.exp(-(x - 0.4) * 40) : 0) },
+      { n: 'Vbus @ 最上層伺服器', v: '約 51.7 V', c: '#5ad1ff', f: (x) => 0.4 - (x > 0.4 ? 0.15 + 0.12 * Math.exp(-(x - 0.4) * 40) : 0) },
+      { n: 'Ibus 匯流排電流', v: '190 → 350 A', c: '#ffb547', f: (x, p) => -0.7 + (x > 0.4 ? 0.5 * (1 - Math.exp(-(x - 0.4) * 200)) : 0) + 0.01 * nz(x + p * 0.001) }] },
+    clip: { tdiv: '10 ms/div', note: '伺服器推進機櫃、夾子碰到匯流排的瞬間，熱插拔控制器先限制電流，讓內部電容慢慢充電；充好之後才完全導通並送出 Power Good。', ch: [
+      { n: 'Vin（熱插拔之後）', v: '0 → 52 V', c: '#2fd4b5', f: (x) => x < 0.2 ? -0.1 : -0.1 + 0.7 * Math.min(1, (x - 0.2) / 0.35) },
+      { n: '湧入電流（受控）', v: '受限', c: '#ffb547', f: (x) => -0.55 + (x > 0.2 && x < 0.55 ? 0.25 : 0) + (x >= 0.55 ? 0.08 : 0) },
+      { n: 'Power Good', v: '', c: '#3ddc84', f: (x) => x > 0.62 ? -0.75 : -0.95 }] },
+    ibc: { tdiv: '1 µs/div', note: 'IBC 以高頻切換把 52 V 降成 12 V，再由輸出電容濾掉漣波。整個機櫃都在 60 V 以下，不需要隔離，效率可以做到 97–98%。', ch: [
+      { n: 'Vsw 開關節點', v: '52 V 方波', c: '#b48cff', f: (x, p) => 0.5 + 0.3 * sm(4 * x - p * 0.2, 0.03) },
+      { n: 'IL 電感電流', v: '', c: '#ffd166', f: (x, p) => -0.15 + 0.15 * tri(4 * x - p * 0.2) },
+      { n: 'Vout', v: '12 V', c: '#5aa9ff', f: (x, p) => -0.7 + 0.02 * tri(8 * x - p * 0.4) }] },
+    vrm: { tdiv: '20 µs/div', note: 'CPU 從閒置跳到滿載時，電流在幾微秒內增加數百安培。多相 VRM 讓核心電壓沿著負載線 (load line) 稍微下降，再很快穩住。', ch: [
+      { n: 'Vcore', v: '約 0.8 V', c: '#ff8fb1', f: (x) => 0.5 - (x > 0.3 ? 0.12 + 0.18 * Math.exp(-(x - 0.3) * 60) * Math.cos((x - 0.3) * 80) : 0) },
+      { n: 'Icpu', v: '50 → 250 A', c: '#ffb547', f: (x) => -0.6 + (x > 0.3 ? 0.45 : 0) }] },
+    bbu: { tdiv: '2 ms/div', note: '兩路 AC 都中斷後，PSU 的 Bulk 電容撐完保持時間就停止輸出，匯流排降到約 50 V，BBU 立刻接手（門檻為示意值）。', ch: [
+      { n: 'Vbus 匯流排', v: '52 → 50 V', c: '#2fd4b5', f: (x) => x < 0.3 ? 0.62 : x < 0.34 ? 0.62 - (x - 0.3) / 0.04 * 0.14 : 0.48 },
+      { n: 'PSU 總電流', v: '350 → 0 A', c: '#ff6b3d', f: (x) => x < 0.3 ? -0.15 : -0.9 },
+      { n: 'BBU 總電流', v: '0 → 360 A', c: '#8bd17c', f: (x) => x < 0.34 ? -0.88 : -0.18 }] },
+  },
+  build() {
+    const B = (w, h, d, col, x, y, z, o) => put(BOX(w, h, d), col, o || {}, x, y, z);
+    const tube = (pts, r, col, o, seg = 48) => put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), seg, r, 10), col, o || { r: 0.55 }, 0, 0, 0);
+    const led = (kind, x, y, z) => { const m = B(0.14, 0.09, 0.04, 0x223322, x, y, z, { e: 0x000000 }); (rackLeds[kind] ||= []).push(m); return m; };
+    const FRAME = 0x2a2d33, SHEET = 0x5d646d, BEZEL = 0x23272d;
+    // frame, casters, feet; side panels, top and rear door are the "cover"
+    begin('frame');
+    for (const x of [-3.75, 3.75]) for (const z of [-7.0, 7.0]) B(0.3, 25.8, 0.3, FRAME, x, 13.5, z, METAL);
+    for (const y of [0.75, 26.25]) {
+      for (const z of [-7.0, 7.0]) B(7.8, 0.3, 0.3, FRAME, 0, y, z, METAL);
+      for (const x of [-3.75, 3.75]) B(0.3, 0.3, 14.0, FRAME, x, y, 0, METAL);
+    }
+    for (const x of [-3.55, 3.55]) for (const z of [6.75, -6.25]) B(0.12, 25.2, 0.25, 0x4a5059, x, 13.6, z, METAL);
+    for (const x of [-3.3, 3.3]) for (const z of [-6.5, 6.5]) { B(0.5, 0.12, 0.5, 0x9aa0a8, x, 0.54, z, METAL); put(CYL(0.22, 0.18, 16), 0x1a1a1a, { r: 0.6 }, x, 0.22, z, 0, 0, Math.PI / 2); }
+    for (const x of [-3.0, 3.0]) for (const z of [-6.0, 6.0]) { put(CYL(0.06, 0.55, 10), 0xc9ccd1, METAL, x, 0.35, z); put(CYL(0.22, 0.08, 16), 0x2a2a2a, { r: 0.7 }, x, 0.04, z); }
+    coverGroup = new THREE.Group(); G.add(coverGroup);
+    { const pg = G; G = coverGroup;
+      for (const s of [-1, 1]) B(0.06, 25.6, 14.2, 0x30343b, s * 3.93, 13.6, 0, { ...METAL, r: 0.5, t: true });
+      B(8.0, 0.08, 14.2, 0x30343b, 0, 26.45, 0, { ...METAL, t: true });
+      B(7.6, 25.6, 0.06, 0x30343b, 0, 13.6, -7.2, { ...METAL, t: true });
+      G = pg; }
+    for (const m of coverGroup.children) m.userData.cover = true;
+    fanBlades = new THREE.Group(); ROOT.add(fanBlades);
+    // compute trays
+    begin('srv');
+    for (let i = 0; i < 14; i++) {
+      const y = RK.trayY(i);
+      B(6.9, 0.06, 12.4, SHEET, 0, y + 0.03, 0.2, METAL);
+      for (const s of [-1, 1]) B(0.05, 1.0, 12.4, SHEET, s * 3.42, y + 0.5, 0.2, METAL);
+      B(6.9, 1.06, 0.1, BEZEL, 0, y + 0.55, 6.45, { r: 0.5 });
+      B(5.0, 0.78, 0.02, 0x0c0d0f, -0.7, y + 0.55, 6.51, { r: 0.85 });
+      B(6.6, 0.06, 9.0, C.pcb, 0, y + 0.1, 0.4, { r: 0.55 });
+      for (const x of [-1.6, 1.4]) B(1.3, 0.62, 1.5, C.alu, x, y + 0.45, 1.2, METAL);
+      for (const x of [-2.75, 0.15, 2.75]) B(0.5, 0.5, 2.4, 0x1c1f24, x, y + 0.38, 1.2, { r: 0.5 });
+      for (const x of [-2.4, -0.8, 0.8, 2.4]) B(1.2, 0.9, 0.5, 0x1a1b1e, x, y + 0.52, -2.6, { r: 0.6 });
+      led('srv', 2.6, y + 0.85, 6.52);
+    }
+    begin('ibc');
+    for (let i = 0; i < 14; i++) { const y = RK.trayY(i); B(1.7, 0.08, 1.2, C.pcb, 0, y + 0.17, -4.9, { r: 0.5 }); B(1.0, 0.4, 0.8, 0x2b2f36, 0, y + 0.41, -4.9, METAL); }
+    begin('clips');
+    const clipAt = y => { B(1.3, 0.62, 0.32, 0x1b1c1f, 0, y, -6.16, { r: 0.55 }); for (const x of [-0.43, -0.17, 0.17, 0.43]) B(0.05, 0.5, 0.62, C.copper, x, y, -6.63, COPPER); };
+    for (let i = 0; i < 14; i++) clipAt(RK.trayY(i) + 0.55);
+    clipAt(RK.bbuY + 0.55); clipAt(RK.psuY + 0.55);
+    begin('busbar');
+    for (const x of [-0.3, 0.3]) B(0.16, 19.9, 0.62, C.copper, x, 11.15, -6.65, COPPER);
+    B(0.22, 19.9, 0.62, 0xd8d3bd, 0, 11.15, -6.72, { r: 0.6 });
+    for (const y of [1.0, 21.3]) B(1.3, 0.4, 0.8, 0x1b1c1f, 0, y, -6.65, { r: 0.6 });
+    for (const y of [3, 7, 11.5, 15, 19]) B(1.8, 0.2, 0.25, 0x4a5059, 0, y, -7.05, METAL);
+    // power shelf: AC inputs + backplane, six PSUs, controller
+    begin('acin');
+    B(6.9, 0.05, 12.4, SHEET, 0, RK.psuY + 0.025, 0.2, METAL);
+    for (const s of [-1, 1]) B(0.05, 1.1, 12.4, SHEET, s * 3.42, RK.psuY + 0.55, 0.2, METAL);
+    B(6.8, 1.0, 0.08, C.pcb, 0, RK.psuY + 0.55, -2.65, { r: 0.55 });
+    B(6.0, 0.12, 0.3, C.copper, 0, RK.psuY + 0.15, -3.1, COPPER); B(0.3, 0.12, 2.8, C.copper, 0, RK.psuY + 0.15, -4.5, COPPER);
+    for (const [s, col] of [[-1, 0xc0392b], [1, 0x2758b5]]) { B(0.95, 0.85, 0.6, 0x1b1c1f, s * 2.6, RK.psuY + 0.55, -6.3, { r: 0.55 }); put(CYL(0.36, 0.55, 20), col, { r: 0.5 }, s * 2.6, RK.psuY + 0.55, -6.88, Math.PI / 2, 0, 0); }
+    begin('psu');
+    for (let i = 0; i < 6; i++) {
+      const g = new THREE.Group(); G.add(g); (rackSlots.psu ||= []).push(g);
+      const pg = G; G = g; const x = RK.slotX(i), y = RK.psuY;
+      B(0.94, 1.0, 9.0, 0x9aa1aa, x, y + 0.55, 2.0, METAL);
+      B(0.94, 1.0, 0.06, 0x2a2e35, x, y + 0.55, 6.53, { r: 0.5 });
+      put(CYL(0.3, 0.05, 20), 0x111111, { r: 0.7 }, x + 0.05, y + 0.6, 6.57, Math.PI / 2, 0, 0);
+      B(0.55, 0.1, 0.2, 0x111111, x, y + 0.14, 6.64, { r: 0.6 });
+      B(0.12, 0.2, 0.06, 0x3fa34d, x + 0.34, y + 0.22, 6.58, { r: 0.5 });
+      led('psu', x - 0.3, y + 0.93, 6.57);
+      G = pg;
+    }
+    begin('psc');
+    B(0.78, 1.0, 3.0, 0x2a2e35, 3.0, RK.psuY + 0.55, 5.0, METAL);
+    B(0.5, 0.3, 0.02, 0x0b2b22, 3.0, RK.psuY + 0.72, 6.51, { e: 0x0e5a40, ei: 0.6 });
+    for (const dy of [0.3, 0.12]) B(0.22, 0.14, 0.04, 0x0c0d0f, 3.12, RK.psuY + dy, 6.52, { r: 0.7 });
+    // BBU shelf
+    begin('bbu');
+    B(6.9, 0.05, 12.4, SHEET, 0, RK.bbuY + 0.025, 0.2, METAL);
+    B(6.8, 1.0, 0.08, C.pcb, 0, RK.bbuY + 0.55, -2.65, { r: 0.55 });
+    B(0.78, 1.0, 0.06, 0x2a2e35, 3.0, RK.bbuY + 0.55, 6.53, { r: 0.5 });
+    for (let i = 0; i < 6; i++) {
+      const g = new THREE.Group(); G.add(g); (rackSlots.bbu ||= []).push(g);
+      const pg = G; G = g; const x = RK.slotX(i), y = RK.bbuY;
+      B(0.94, 1.0, 9.0, 0x30343b, x, y + 0.55, 2.0, METAL);
+      B(0.94, 1.0, 0.06, 0x1c1f24, x, y + 0.55, 6.53, { r: 0.5 });
+      B(0.55, 0.1, 0.2, 0x111111, x, y + 0.14, 6.64, { r: 0.6 });
+      B(0.12, 0.2, 0.06, 0x3fa34d, x + 0.34, y + 0.22, 6.58, { r: 0.5 });
+      led('bbu', x - 0.3, y + 0.93, 6.57);
+      G = pg;
+    }
+    // AC whips from the overhead cable tray down the rear corners
+    begin('feeds');
+    B(9.0, 0.3, 2.2, 0x4a5059, 0, 31.3, -6.9, METAL);
+    for (const [s, tag] of [[-1, 0xc0392b], [1, 0x2758b5]]) {
+      tube([[s * 3.2, 31.2, -6.9], [s * 3.2, 26.4, -6.9], [s * 3.2, 14, -6.95], [s * 3.05, 12.2, -7.05], [s * 2.6, 11.45, -7.2]], 0.17, 0x1a1b1e, { r: 0.55 }, 80);
+      put(CYL(0.21, 0.4, 16), tag, { r: 0.5 }, s * 3.2, 27.6, -6.9);
+    }
+    // network, management, blanks, ground
+    begin('tor');
+    B(6.9, 0.6, 8.0, 0x23272d, 0, 25.0, 2.5, METAL);
+    for (let k = 0; k < 16; k++) B(0.28, 0.16, 0.04, 0x0c0d0f, -2.6 + k * 0.3, 24.92, 6.52, { r: 0.7 });
+    for (let i = 0; i < 14; i++) { const y = RK.trayY(i) + 0.3; tube([[3.0, y, 6.56], [3.45, y + 0.1, 6.95], [3.62, y + 0.6, 7.0], [3.62, 24.0, 7.0], [3.2, 24.6, 6.9], [-2.6 + (i + 1) * 0.3, 24.92, 6.6]], 0.03, i % 2 ? 0x1a1b1e : 0x2f6db5, { r: 0.5 }, 40); }
+    begin('rmc');
+    B(6.9, 0.45, 5.0, 0x2a2e35, 0, 24.33, 4.0, METAL);
+    B(0.9, 0.26, 0.02, 0x0b2b22, -2.3, 24.33, 6.51, { e: 0x0e5a40, ei: 0.6 });
+    tube([[-1.2, 24.33, 6.56], [-3.5, 24.0, 6.9], [-3.62, 18.0, 7.0], [-3.62, 12.3, 7.0], [3.3, 11.4, 6.75]], 0.03, 0xe5c02b, { r: 0.5 }, 40);
+    begin('blank');
+    for (const y of [20.5, 21.7, 22.9]) { B(6.9, 1.1, 0.06, 0x1c1f24, 0, y + 0.55, 6.5, { r: 0.6 }); for (const s of [-1, 1]) B(0.12, 0.5, 0.06, 0x3a3f47, s * 3.2, y + 0.55, 6.55, { r: 0.6 }); }
+    begin('pe');
+    B(2.2, 0.15, 0.2, C.copper, -2.0, 1.25, -6.75, COPPER);
+    tube([[-1.0, 1.25, -6.8], [-0.6, 0.8, -7.2], [-0.6, 0.1, -7.6], [-0.6, 0.05, -9.0]], 0.06, 0x3fa34d, { r: 0.5 }, 24);
+    for (const x of [-3.75, 3.75]) tube([[x, 1.4, -6.85], [x * 0.75, 1.5, -6.85], [-2.0, 1.3, -6.75]], 0.04, 0x3fa34d, { r: 0.5 }, 16);
+  },
+  leds(s, live) {
+    const rk = live && !!s.psu, blink = Math.sin(time * 6) > 0;
+    (rackSlots.psu || []).forEach((g, i) => { if (g) g.position.z += ((rk && !s.psu[i] ? 3.2 : 0) - g.position.z) * 0.12; });
+    (rackSlots.bbu || []).forEach(g => { if (g) g.position.z += ((rk && !s.bbuOn ? 3.2 : 0) - g.position.z) * 0.12; });
+    (rackLeds.psu || []).forEach((m, i) => setLed(m, !rk ? 0x2bd66a : !s.psu[i] || !s.n ? 0 : s.src === 'mix' || s.capped ? (blink ? 0xffa621 : 0) : !(s.feed.A && s.feed.B) ? 0xffa621 : 0x2bd66a));
+    (rackLeds.bbu || []).forEach(m => setLed(m, !rk ? 0x2bd66a : !s.bbuOn ? 0 : s.bbuKW > 0 ? (blink ? 0x3d8bff : 0) : s.soc <= 0.001 ? 0xff3b3b : s.chg > 0 ? (Math.sin(time * 2.5) > 0 ? 0x2bd66a : 0) : 0x2bd66a));
+    (rackLeds.srv || []).forEach(m => setLed(m, !rk ? 0x2bd66a : !s.srv ? 0 : s.capped ? 0xffa621 : 0x2bd66a));
+  },
+};
+const MODELS = { crps12: MODEL_A, dc52: MODEL_B, bbu: MODEL_C, rack: MODEL_R };
 MODEL_B.tests = true; // the TE bench (test plan) is written for the 4.4 kW / 52 V unit
 
 /* ================= MODEL STATE ================= */
@@ -1923,6 +2231,15 @@ function buildFromGlb(gltf) {
       for (const o of meshesUnder(fan)) take(o, fanBlades);
       fan.removeFromParent();
     }
+    // rack: status LEDs are rled__<kind>_<i>; each slide-out module (grp__<kind>_<i>) gets its own group
+    pn.traverse(o => { const r = /^rled__([a-z]+)_(\d+)/.exec(o.name), m = r && meshOf(o); if (m) (rackLeds[r[1]] ||= [])[+r[2]] = m; });
+    const slots = []; pn.traverse(o => { if (/^grp__[a-z]+_\d+/.test(o.name)) slots.push(o); });
+    for (const sn of slots) {
+      const r = /^grp__([a-z]+)_(\d+)/.exec(sn.name), sg = new THREE.Group(); g.add(sg); sg.updateMatrixWorld(true);
+      for (const o of meshesUnder(sn)) take(o, sg);
+      sn.removeFromParent();
+      (rackSlots[r[1]] ||= [])[+r[2]] = sg;
+    }
     for (const o of meshesUnder(pn)) take(o, g);
   }
   leds = ledMesh.filter(Boolean);
@@ -1939,7 +2256,7 @@ function buildFromGlb(gltf) {
 function buildModel() {
   disposeRoot();
   ROOT = new THREE.Group(); scene.add(ROOT);
-  comps = {}; relayLed = {}; leds = []; busLabel = null; cellCaps = null; socLeds = []; socLabel = null;
+  comps = {}; relayLed = {}; leds = []; busLabel = null; cellCaps = null; socLeds = []; socLabel = null; rackLeds = {}; rackSlots = {};
   DEFS = M.defs; DEF = Object.fromEntries(DEFS.map(d => [d.id, d]));
   STAGES = M.stages; STAGE_COLORS = M.stageColors; stageCol = STAGE_COLORS.map(c => new THREE.Color(c));
   const hq = wantGlb(M) && !!glbDone[M.key];
@@ -1961,13 +2278,13 @@ function buildModel() {
 
   // zone overlay
   zoneGroup = new THREE.Group(); zoneGroup.visible = zonesOn; ROOT.add(zoneGroup); zoneLabels = [];
-  const zb = (x0, x1, color, text) => {
-    const w = x1 - x0, h = 3.6;
-    const m = new THREE.Mesh(BOX(w, h, 7.3), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.07, depthWrite: false }));
-    m.position.set((x0 + x1) / 2, Y0 + h / 2, 0); zoneGroup.add(m);
+  const zb = (x0, x1, color, text, bx) => {
+    const w = x1 - x0, y0 = bx ? bx.y0 : Y0, h = bx ? bx.y1 - bx.y0 : 3.6, z0 = bx ? bx.z0 : -3.65, z1 = bx ? bx.z1 : 3.65;
+    const m = new THREE.Mesh(BOX(w, h, z1 - z0), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.07, depthWrite: false }));
+    m.position.set((x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2); zoneGroup.add(m);
     const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 }));
     e.position.copy(m.position); zoneGroup.add(e);
-    zoneLabels.push(css2d('zlbl', text, new THREE.Vector3((x0 + x1) / 2, Y0 + h + 0.6, 3.65), zoneGroup, { background: '#' + new THREE.Color(color).getHexString() }));
+    zoneLabels.push(css2d('zlbl', text, bx && bx.at ? new THREE.Vector3(...bx.at) : new THREE.Vector3((x0 + x1) / 2, y0 + h + 0.6, z1), zoneGroup, { background: '#' + new THREE.Color(color).getHexString() }));
   };
   const boxes = M.zoneBoxes || [[-14.95, M.acEnd, 0xffb547, M.zoneNames[0]], [M.acEnd, M.isoX, 0xff6b3d, M.zoneNames[1]], [M.isoX, 14.4, 0x2fd4b5, M.zoneNames[2]]];
   boxes.forEach(b => zb(...b));
@@ -1985,19 +2302,20 @@ function buildModel() {
   feedCurves = {}; feedTubes = {}; feedPts = {}; feedU = {};
   for (const k in M.feeds) {
     feedCurves[k] = makeCurve(M.feeds[k]);
-    feedTubes[k] = tubeFor(feedCurves[k], () => stageCol[0]);
+    feedTubes[k] = tubeFor(feedCurves[k], () => stageCol[(M.feedStage || {})[k] || 0]);
     feedPts[k] = makePoints(NFEED, 0.42);
     feedU[k] = Float32Array.from({ length: NFEED }, (_, i) => i / NFEED);
   }
   mainPts = makePoints(NMAIN, 0.42);
   mainU = Float32Array.from({ length: NMAIN }, (_, i) => (i + Math.random() * 0.6) / NMAIN);
+  if (M.flowXray) flowGroup.traverse(o => { if (o.material) o.material.depthTest = false; });
 
   feedLabels = {};
-  for (const [k, z] of M.feedLabels) {
-    const lo = css2d('flbl', '', new THREE.Vector3(-16.2, 2.0, z), ROOT);
+  for (const [k, z, at] of M.feedLabels) {
+    const lo = css2d('flbl', '', at ? new THREE.Vector3(...at) : new THREE.Vector3(-16.2, 2.0, z), ROOT);
     feedLabels[k] = { lo, el: lo.element };
   }
-  if (M.busLabel) busLabel = css2d('flbl', '', new THREE.Vector3(16.9, 3.2, 0.1), ROOT);
+  if (M.busLabel) busLabel = css2d('flbl', '', new THREE.Vector3(...(M.busLabelAt || [16.9, 3.2, 0.1])), ROOT);
   if (M.socLabelAt) socLabel = css2d('flbl', '', new THREE.Vector3(...M.socLabelAt), ROOT);
 
   // firmware-update data path: CAN (gold) from the external adapter, UART (violet) across the isolator
@@ -2082,6 +2400,10 @@ function resetSim() {
   } else if (M.simKind === 'bbu') {
     Object.assign(sim, { feed: { A: true, B: true }, timer: 0, target: null, retTimer: 0, bbuOn: true, bbuActive: false, vbus: 52, vout: 52, srv: true, load: 4400 });
     slog('兩路 AC 正常，ATS 使用 A 路；PSU 供應 52 V 匯流排，BBU 待命');
+  } else if (M.simKind === 'rack') {
+    Object.assign(sim, { feed: { A: true, B: true }, lastFeed: { A: true, B: true }, useFeed: 'A', psu: [true, true, true, true, true, true], n: 6, bbuOn: true, soc: 1,
+      load: 18, src: 'psu', vbus: 52, srv: true, capped: false, capKW: 0, mixT: 0, psuKW: 18, bbuKW: 0, chg: 0, P: 18, cap: 6 * RK_PSU_KW, red: 'N+1', warned: false });
+    slog('兩路 AC 正常，6 台 PSU 均流供應 18 kW，BBU 充飽待命');
   } else {
     Object.assign(sim, { feed: { A: true }, soc: 0.9, mode: 'chg', cv: false, full: false, cut: false, vpack: NS * ocvCell(0.9) + ICC * RPACK, ibat: -ICC, vbus: 52, vout: 52, srv: true, load: 3000, temp: 25, warned: false });
     slog('PSU 供電中，BBU 以 6 A 定電流 (CC) 充電，SOC 90%');
@@ -2198,8 +2520,72 @@ function tickBBU(d) {
   s.sb = s.bulk > 100;
   if (s.t - s.lastRec >= 0.1) { s.lastRec = s.t; s.buf.push([s.t, vin, s.bulk, s.vbus, s.bbuActive ? 1 : 0]); if (s.buf.length > 2300) s.buf.splice(0, s.buf.length - 2300); }
 }
+/* Rack: time unit is seconds (accelerated). Six 4.4 kW PSUs (N+1) and six BBUs share one 52 V bus; the RMC
+   caps server power when neither can carry the load. Capacities, delays and thresholds are illustrative. */
+const RACK_SRC = { psu: 'PSU', mix: 'PSU + BBU 補差額', bbu: 'BBU 電池', none: '沒有' };
+function tickRack(d) {
+  const s = sim; s.t += d;
+  for (const k of ['A', 'B']) if (s.feed[k] !== s.lastFeed[k]) {
+    s.lastFeed[k] = s.feed[k];
+    const o = k === 'A' ? 'B' : 'A';
+    if (!s.feed[k] && s.feed[o]) slog(`Feed ${k} 斷電：每台 PSU 的 ATS 約 8 ms 內切到 Feed ${o}，Bulk 電容撐過空檔，匯流排不受影響。但現在只剩一路 AC，沒有 AC 備援`);
+    else if (s.feed[k] && s.feed[o]) slog(`Feed ${k} 恢復，兩路 AC 都有電`);
+  }
+  const ac = s.feed.A || s.feed.B;
+  s.useFeed = s.feed.A ? 'A' : s.feed.B ? 'B' : null;
+  const n = ac ? s.psu.filter(Boolean).length : 0;
+  if (n !== s.n) {
+    if (n === 0) slog(ac ? '所有 PSU 都拔出了，匯流排只剩 BBU' : '兩路 AC 都中斷：PSU 的 Bulk 電容撐完保持時間（約 10–20 ms）後停止輸出，匯流排降到約 50 V，BBU 接手放電');
+    else if (s.n === 0) slog(`${n} 台 PSU 重新輸出，匯流排回到 52 V`);
+    s.n = n;
+  }
+  const cap = n * RK_PSU_KW, bbuMax = s.bbuOn && s.soc > 0 ? RK_BBU_KW : 0, want = s.load;
+  const supply = n ? cap : bbuMax;   // what can carry the rack for good: the PSUs, or the BBUs while AC is out
+  if (!s.srv && n > 0) { s.srv = true; slog('匯流排恢復，伺服器重新開機'); }
+  if (s.capped && supply * 0.95 >= want) { s.capped = false; slog('容量足夠了，RMC 解除限功率，伺服器恢復全速'); }
+  let P, psuKW, bbuKW, short;
+  const split = () => { P = s.srv ? (s.capped ? Math.min(want, s.capKW) : want) : 0; psuKW = Math.min(P, cap); bbuKW = Math.min(P - psuKW, bbuMax); short = P - psuKW - bbuKW; };
+  split();
+  // nobody can supply the difference: the RMC throttles the servers at once (fast hardware throttle)
+  if (short > 0.01 && supply > 0) {
+    s.capped = true; s.capKW = Math.floor(supply * 0.95 * 10) / 10;
+    slog(!n ? `BBU 最多只能放 ${RK_BBU_KW} kW：RMC 立即要求伺服器限功率到 ${s.capKW.toFixed(1)} kW`
+      : bbuMax ? `負載超過 PSU 加 BBU 能供應的功率：RMC 立即要求伺服器限功率到 ${s.capKW.toFixed(1)} kW`
+      : `負載 ${want.toFixed(1)} kW 超過 PSU 容量 ${cap.toFixed(1)} kW，又沒有 BBU 補位：RMC 立即要求伺服器降頻，限功率到 ${s.capKW.toFixed(1)} kW`);
+    split();
+  }
+  // PSUs overloaded while AC is fine: the BBUs cover the peak, and the RMC caps the servers if it lasts
+  if (n > 0 && bbuKW > 0.01) {
+    if (s.src !== 'mix') { s.mixT = 0; slog(`負載 ${P.toFixed(1)} kW 超過 PSU 容量 ${cap.toFixed(1)} kW：PSU 進入限流、匯流排略降，BBU 補上差額 ${bbuKW.toFixed(1)} kW`); }
+    s.mixT += d;
+    if (s.mixT >= 10) { s.capped = true; s.capKW = Math.floor(cap * 0.95 * 10) / 10; slog(`BBU 已經補位 10 秒：RMC 要求伺服器限功率到 ${s.capKW.toFixed(1)} kW，讓 PSU 自己扛得住，BBU 停止放電`); split(); }
+  }
+  if (s.srv && P > 0 && psuKW + bbuKW < 0.01) {
+    s.srv = false; slog(s.bbuOn && !n && s.soc <= 0 ? 'BBU 電量耗盡，匯流排失電，伺服器全部斷電 ✗' : '沒有任何電源：匯流排失電，伺服器全部斷電 ✗'); split();
+  }
+  // spare PSU capacity recharges the BBUs
+  let chg = n > 0 && s.bbuOn && s.soc < 1 && bbuKW < 0.01 ? Math.min(RK_CHG_KW, Math.max(0, cap - psuKW)) : 0;
+  if (chg > 0 && !(s.chg > 0)) slog(`BBU 開始從匯流排回充（${chg.toFixed(1)} kW）`);
+  s.soc = clamp(s.soc + (chg * 0.95 - bbuKW / 0.97) * d / 3600 / RK_BBU_KWH, 0, 1);
+  if (chg > 0 && s.soc >= 1) { chg = 0; slog('BBU 充滿，回到待命'); }
+  if (bbuKW > 0 && !s.warned && s.soc < 0.2) { s.warned = true; slog('BBU 電量剩 20%，送出低電量告警給 RMC 和資料中心管理系統'); }
+  if (s.soc > 0.25) s.warned = false;
+  const red = !n ? '' : (n - 1) * RK_PSU_KW >= want ? 'N+1' : n * RK_PSU_KW >= want ? 'N' : 'short';
+  if (red !== s.red) {
+    if (red === 'N+1' && s.red) slog(`${n} 台 PSU 運作，仍有 N+1 備援：再少一台也扛得住`);
+    else if (red === 'N') slog(`${n} 台 PSU 剛好扛得住 ${want.toFixed(1)} kW，但已經沒有備援 (N)：再少一台就不夠`);
+    s.red = red;
+  }
+  const src = bbuKW > 0.01 ? (psuKW > 0.01 ? 'mix' : 'bbu') : n > 0 ? 'psu' : 'none';
+  if (src === 'psu' && s.src === 'mix' && !s.capped) slog('負載回到 PSU 容量以內，BBU 停止放電');
+  const vt = src === 'psu' ? 52.2 - 0.6 * (psuKW + chg) / Math.max(cap, 0.1) : src === 'mix' ? 51.0 : src === 'bbu' ? 50.0 : 0;
+  s.vbus += (vt - s.vbus) * Math.min(1, d * 2);
+  Object.assign(s, { src, psuKW, bbuKW, chg, P, cap });
+  s.out = n > 0; s.sb = true; s.inputOK = ac;
+  if (s.t - s.lastRec >= 2) { s.lastRec = s.t; s.buf.push([s.t, s.vbus, n ? (psuKW + chg) / cap * 100 : 0, s.soc * 100]); if (s.buf.length > 1200) s.buf.splice(0, s.buf.length - 1200); }
+}
 function simStep(dt) {
-  if (M.simKind === 'bat') { let s = dt * sim.speed; while (s > 0) { const d = Math.min(1, s); s -= d; tickBat(d); } return; }
+  if (M.simKind === 'bat' || M.simKind === 'rack') { const tk = M.simKind === 'bat' ? tickBat : tickRack; let s = dt * sim.speed; while (s > 0) { const d = Math.min(1, s); s -= d; tk(d); } return; }
   const tick = M.simKind === 'ats' ? tickATS : tickBBU; let ms = dt * 1000 * sim.slow; while (ms > 0) { const d = Math.min(0.05, ms); ms -= d; tick(d); } }
 
 /* ================= FW UPDATE over CAN =================
@@ -2675,6 +3061,7 @@ function renderInfo(id) {
     <p class="desc">${d.desc}</p>
     <dl class="specs">${d.specs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
     <div class="tipbox"><b>現場小知識</b>${d.tip}</div>
+    ${d.link ? `<button class="btn" id="infoLink" data-link="${d.link}">打開「${$(`#modelSel option[value="${d.link}"]`).textContent}」的拆解模型 →</button>` : ''}
     ${chain}
     <div class="inav"><button id="prevC">◀ 上一個</button><span class="mono">${i + 1} / ${DEFS.length}</span><button id="nextC">下一個 ▶</button></div>`;
   info.hidden = false; info.scrollTop = 0;
@@ -2682,6 +3069,7 @@ function renderInfo(id) {
 function closeInfo() { info.hidden = true; if (mode === 'explore') { selIds = new Set(); currentId = null; renderPanel(); } }
 info.addEventListener('click', e => {
   if (e.target.closest('#infoClose')) closeInfo();
+  else if (e.target.closest('#infoLink')) { loadModel(e.target.closest('#infoLink').dataset.link); toast(`已切換到 ${$('#modelSel').selectedOptions[0].textContent}，用上方的機種選單可以回到機櫃`); }
   else if (e.target.closest('#prevC') || e.target.closest('#nextC')) {
     const dir = e.target.closest('#nextC') ? 1 : -1;
     const i = DEFS.findIndex(d => d.id === currentId);
@@ -2703,7 +3091,7 @@ function renderPanel() {
   let h = '';
   if (mode === 'explore') {
     const n = visited.size, N = DEFS.length;
-    h += `<div><h3>探索模式</h3><p class="lead">點擊模型上的零件，或從下面的清單選。認識全部 ${N} 個零件，就完成這台電源的拆解。</p></div>
+    h += `<div><h3>探索模式</h3><p class="lead">點擊模型上的零件，或從下面的清單選。認識全部 ${N} 個零件，就完成${M.noun || '這台電源'}的拆解。</p></div>
       <div class="prog"><div class="bar"><i style="width:${n / N * 100}%"></i></div><span class="mono">${n} / ${N}</span></div>
       <button class="btn primary" id="tourBtn">沿能量路徑導覽</button>`;
     if (M.exploreNote) h += M.exploreNote();
@@ -2719,7 +3107,7 @@ function renderPanel() {
       <div class="legend">${M.legend.map(([c, t]) => `<span><i class="dot" style="background:${c}"></i>${t}</span>`).join('')}</div>
       <label class="field"><span class="row"><span>粒子速度</span></span><input type="range" id="spd" min="1" max="20" value="${flowSpeed}"></label>`;
   } else if (mode === 'ats') {
-    h += M.simKind === 'ats' ? atsPanelHTML() : M.simKind === 'bbu' ? bbuPanelHTML() : batPanelHTML();
+    h += M.simKind === 'ats' ? atsPanelHTML() : M.simKind === 'bbu' ? bbuPanelHTML() : M.simKind === 'rack' ? rackPanelHTML() : batPanelHTML();
   } else if (mode === 'fw') {
     h += fwPanelHTML();
   } else if (mode === 'quiz') {
@@ -2798,8 +3186,33 @@ function batPanelHTML() {
     <p class="note">定功率放電時，電池電壓越低、電流越大。充電先以 6 A 定電流 (CC)，到 58.8 V 後改定電壓 (CV)，電流降到 1 A 以下就算充滿。<b>電池容量、門檻與溫度變化都是示意值。</b></p>
     <div><p class="chain-t">事件紀錄</p><ol id="log"></ol></div>`;
 }
+function rackPanelHTML() {
+  return `<div><h3>機櫃供電模擬</h3><p class="lead">6 台 PSU（N+1）和 6 台 BBU 掛在同一條 52 V 匯流排上。切斷 AC、拔掉 PSU 或調高負載，看機櫃怎麼保住伺服器。時間以加速播放。</p></div>
+    <div class="feeds">
+      <button class="feed ${sim.feed.A ? '' : 'off'}" id="feedA"><b>Feed A</b><span>${sim.feed.A ? '有電' : '斷電'}</span><small>點一下切換</small></button>
+      <button class="feed ${sim.feed.B ? '' : 'off'}" id="feedB"><b>Feed B</b><span>${sim.feed.B ? '有電' : '斷電'}</span><small>點一下切換</small></button>
+      <button class="feed ${sim.bbuOn ? '' : 'off'}" id="bbuTgl"><b>BBU 架</b><span>${sim.bbuOn ? '已安裝' : '已拔出'}</span><small>點一下切換</small></button>
+    </div>
+    <div><p class="chain-t">電源架：點一下拔出 / 插回 PSU</p><div class="slots">${sim.psu.map((on, i) => `<button class="slot ${on ? '' : 'off'}" data-psu="${i}"><b>PSU${i + 1}</b><span>${on ? '運作' : '拔出'}</span></button>`).join('')}</div></div>
+    <div class="scn three"><button class="btn" id="scBoth">兩路同時斷電</button><button class="btn" id="scPull2">拔掉 2 台 PSU</button><button class="btn" id="scReset">全部恢復</button></div>
+    <dl class="readouts">
+      <div><dt>誰在供電</dt><dd id="ro1">–</dd></div><div><dt>AC 輸入</dt><dd id="ro2">–</dd></div>
+      <div><dt>PSU 運作 / 容量</dt><dd id="ro3">–</dd></div><div><dt>每台 PSU 負載</dt><dd id="ro4">–</dd></div>
+      <div><dt>PSU 備援</dt><dd id="ro5">–</dd></div><div><dt>52 V 匯流排</dt><dd id="ro6">–</dd></div>
+      <div><dt>BBU</dt><dd id="ro7">–</dd></div><div><dt>BBU 電量 / 可撐</dt><dd id="ro8">–</dd></div>
+      <div><dt>伺服器</dt><dd id="ro9">–</dd></div><div><dt>實際用電 / 需求</dt><dd id="ro10">–</dd></div>
+    </dl>
+    <label class="field"><span class="row"><span>機櫃負載（伺服器要用的電）</span><output id="loadOut" class="mono">${sim.load.toFixed(1)} kW</output></span><input type="range" id="rload" min="4" max="26" step="0.5" value="${sim.load}"></label>
+    <label class="field"><span>播放速度</span><select id="speed">
+      <option value="30" ${sim.speed === 30 ? 'selected' : ''}>加速 ×30</option>
+      <option value="120" ${sim.speed === 120 ? 'selected' : ''}>加速 ×120</option>
+      <option value="600" ${sim.speed === 600 ? 'selected' : ''}>加速 ×600（看完整回充）</option>
+    </select></label>
+    <p class="note"><b>試試看：</b>① 只斷一路 AC：每台 PSU 的 ATS 自己切換，什麼事都沒發生，但已經沒有 AC 備援。② 拔掉 1 台 PSU：還有 5 台，N+1 正好用上。③ 拔掉 2 台：容量不夠，BBU 先補差額，RMC 再要求伺服器限功率。④ 兩路同時斷電：BBU 撐住整櫃，看電量能撐多久；拔掉 BBU 再試一次。<b>容量、延遲與門檻都是示意值。</b></p>
+    <div><p class="chain-t">事件紀錄</p><ol id="log"></ol></div>`;
+}
 function fmtT(t) {
-  if (M.simKind !== 'bat') return `${t.toFixed(1)} ms`;
+  if (M.simKind !== 'bat' && M.simKind !== 'rack') return `${t.toFixed(1)} ms`;
   const s = Math.floor(t), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
@@ -2829,12 +3242,15 @@ panelBody.addEventListener('click', e => {
   if (card) { const t = tgt(card.dataset.fw); selIds = new Set([t.comp]); focusPoint(new THREE.Vector3(...M.fw.nodes[t.hops[t.hops.length - 1]]), 10); renderPanel(); return; }
   const c = e.target.closest('[data-comp]'); if (c) { selectComp(c.dataset.comp); return; }
   const s = e.target.closest('[data-stage]'); if (s) { selectStage(+s.dataset.stage); return; }
+  const ps = e.target.closest('[data-psu]');
+  if (ps) { const i = +ps.dataset.psu; sim.psu[i] = !sim.psu[i]; slog(`${sim.psu[i] ? '插回' : '拔出'} PSU${i + 1}`); renderPanel(); return; }
   const t = e.target.closest('button'); if (!t) return;
   switch (t.id) {
     case 'tourBtn': selectComp(DEFS[0].id); toast('用卡片下方的「下一個 ▶」沿著能量路徑往後走'); break;
     case 'feedA': case 'feedB': { const k = t.id.slice(-1); sim.feed[k] = !sim.feed[k]; slog(`手動將 Feed ${k} ${sim.feed[k] ? '恢復供電' : '斷電'}`); renderPanel(); break; }
     case 'scBoth': sim.feed.A = false; sim.feed.B = false; slog('情境：兩路同時斷電'); renderPanel(); break;
-    case 'scReset': sim.feed.A = true; sim.feed.B = true; slog('兩路恢復供電'); renderPanel(); break;
+    case 'scReset': sim.feed.A = true; sim.feed.B = true; if (M.simKind === 'rack') { sim.psu.fill(true); sim.bbuOn = true; slog('全部恢復：兩路 AC、6 台 PSU、BBU'); } else slog('兩路恢復供電'); renderPanel(); break;
+    case 'scPull2': sim.psu[4] = sim.psu[5] = false; slog('情境：拔掉 PSU5、PSU6'); renderPanel(); break;
     case 'bbuTgl': sim.bbuOn = !sim.bbuOn; slog(sim.bbuOn ? '裝上機櫃 BBU' : '移除機櫃 BBU'); renderPanel(); break;
     case 'batAc': sim.feed.A = !sim.feed.A; slog(sim.feed.A ? '手動恢復機櫃 AC' : '手動切斷機櫃 AC'); renderPanel(); break;
     case 'soc100': Object.assign(sim, { soc: 1, full: true, cv: false, cut: false }); slog('電量設為 100%'); break;
@@ -2858,6 +3274,7 @@ panelBody.addEventListener('click', e => {
 panelBody.addEventListener('input', e => {
   if (e.target.id === 'spd') flowSpeed = +e.target.value;
   if (e.target.id === 'load') { sim.load = +e.target.value; const o = $('#loadOut'); if (o) o.textContent = sim.load + ' W'; }
+  if (e.target.id === 'rload') { sim.load = +e.target.value; const o = $('#loadOut'); if (o) o.textContent = sim.load.toFixed(1) + ' kW'; }
 });
 panelBody.addEventListener('change', e => {
   const id = e.target.id;
@@ -2890,6 +3307,19 @@ function updateSimUI(force) {
     set('ro4', s.out ? s.vout.toFixed(1) + ' V' : s.vout.toFixed(1) + ' V 關閉', s.out ? 'good' : 'badc');
     set('ro5', s.pwok ? 'HIGH 正常' : 'LOW 警告', s.pwok ? 'good' : 'badc');
     set('ro6', s.sb ? '12.0 V' : '0 V', s.sb ? 'good' : 'badc');
+  } else if (M.simKind === 'rack') {
+    set('ro1', RACK_SRC[s.src], s.src === 'psu' ? 'good' : s.src === 'none' ? 'badc' : 'warn');
+    set('ro2', s.feed.A && s.feed.B ? 'A + B 兩路' : s.feed.A || s.feed.B ? `只有 ${s.feed.A ? 'A' : 'B'} 路` : '兩路都斷', s.feed.A && s.feed.B ? 'good' : s.feed.A || s.feed.B ? 'warn' : 'badc');
+    set('ro3', `${s.n} 台 · ${s.cap.toFixed(1)} kW`, s.n >= 6 ? 'good' : s.n ? 'warn' : 'badc');
+    const pct = s.n ? (s.psuKW + s.chg) / s.cap * 100 : 0;
+    set('ro4', s.n ? `${((s.psuKW + s.chg) / s.n).toFixed(2)} kW · ${pct.toFixed(0)}%` : '—', !s.n ? '' : pct > 99 ? 'badc' : pct > 80 ? 'warn' : 'good');
+    set('ro5', s.red === 'N+1' ? 'N+1 ✓' : s.red === 'N' ? 'N（沒有備援）' : s.red === 'short' ? '容量不足' : '—', s.red === 'N+1' ? 'good' : s.red === 'N' ? 'warn' : 'badc');
+    set('ro6', s.vbus.toFixed(1) + ' V', s.vbus > 51.4 ? 'good' : s.vbus > 46 ? 'warn' : 'badc');
+    set('ro7', !s.bbuOn ? '已拔出' : s.bbuKW > 0.01 ? `放電 ${s.bbuKW.toFixed(1)} kW` : s.chg > 0 ? `充電 ${s.chg.toFixed(1)} kW` : s.soc <= 0 ? '電量耗盡' : '待命', !s.bbuOn || s.soc <= 0 ? 'badc' : s.bbuKW > 0.01 ? 'warn' : 'good');
+    const mins = s.soc * RK_BBU_KWH * 0.97 / Math.max(Math.min(s.load, RK_BBU_KW), 1) * 60;
+    set('ro8', s.bbuOn ? `${(s.soc * 100).toFixed(0)}% · 約 ${mins.toFixed(0)} 分鐘` : '—', s.soc > 0.5 ? 'good' : s.soc > 0.2 ? 'warn' : 'badc');
+    set('ro9', !s.srv ? '已斷電' : s.capped ? `限功率 ${s.capKW.toFixed(1)} kW` : '運作中', !s.srv ? 'badc' : s.capped ? 'warn' : 'good');
+    set('ro10', `${s.P.toFixed(1)} / ${s.load.toFixed(1)} kW`, s.P < s.load - 0.05 ? 'warn' : '');
   } else if (M.simKind === 'bat') {
     const st = s.mode === 'chg' ? [s.cv ? '充電 · 定電壓 CV' : '充電 · 定電流 CC', 'warn'] : s.mode === 'idle' ? ['待命（已充滿）', 'good'] : s.mode === 'dsg' ? ['放電中（備援）', 'warn'] : ['已切斷', 'badc'];
     set('ro1', st[0], st[1]);
@@ -4852,6 +5282,9 @@ function loadModel(key, { fromIntro = false } = {}) {
   }
   glbPending = null; if ($("#glbPill").className !== "err") $("#glbPill").hidden = true;
   M = next;
+  const H = M.home || HOME0, moved = HOME_P.toArray().join() !== H.pos.join() || HOME_T.toArray().join() !== H.target.join();
+  HOME_P.set(...H.pos); HOME_T.set(...H.target);
+  if (moved) flyTo(homePos(), HOME_T);
   buildModel();
   loadVisited();
   flowStage = Math.min(flowStage, STAGES.length - 1);
@@ -4862,7 +5295,8 @@ function loadModel(key, { fromIntro = false } = {}) {
   try { if (location.hash !== '#' + M.key) history.replaceState(null, '', '#' + M.key); } catch (e) {}
   resetSim();
   $('#testTab').hidden = !M.tests;
-  setMode(fromIntro || (mode === 'test' && !M.tests) ? 'explore' : mode);
+  $('.tabs [data-mode="fw"]').hidden = !M.fw;
+  setMode(fromIntro || (mode === 'test' && !M.tests) || (mode === 'fw' && !M.fw) ? 'explore' : mode);
 }
 $('#modelSel').onchange = e => { loadModel(e.target.value); toast(`已切換到 ${$('#modelSel').selectedOptions[0].textContent}`); };
 window.addEventListener('hashchange', () => { const k = location.hash.slice(1); if (MODELS[k] && k !== M.key) loadModel(k); });
@@ -4875,6 +5309,11 @@ const STRIP = {
     lines: [[0, 50, 'rgba(90,169,255,.6)', '50 V'], [1, 20, 'rgba(255,181,71,.6)', '20%'], [2, 0, 'rgba(200,215,230,.35)', '0 A']], dig: null,
     legend: [['匯流排電壓', '#2fd4b5'], ['SOC 電量', '#8bd17c'], ['電池電流', '#5aa9ff']],
     note: '平常 PSU 供電、BBU 以小電流充電（電流為負）；AC 中斷時 BBU 放電（電流為正），SOC 開始下降，降到 0 時 BMS 切斷，匯流排失電。' },
+  rack: { win: 1800, title: '記錄器 · 最近 30 分鐘', div: '3 min/div · 加速播放',
+    lanes: [['Vbus 匯流排', 1, 0, 58, '#2fd4b5', 1, 'V'], ['每台 PSU 負載率', 2, 0, 125, '#ff6b3d', 0, '%'], ['BBU 電量', 3, 0, 100, '#8bd17c', 0, '%']],
+    lines: [[0, 50, 'rgba(90,169,255,.6)', '50 V'], [1, 100, 'rgba(255,77,94,.7)', '100%'], [2, 20, 'rgba(255,181,71,.6)', '20%']], dig: null,
+    legend: [['匯流排電壓', '#2fd4b5'], ['每台 PSU 負載率', '#ff6b3d'], ['BBU 電量', '#8bd17c']],
+    note: '拔掉 PSU 時，其他 PSU 的負載率往上跳；超過 100%（紅線）的部分由 BBU 補上。AC 全斷時匯流排降到 50 V（藍線），BBU 電量開始下降。' },
   ats: { lanes: [['Vin', 1, -360, 360, '#ffb547'], ['Vbulk', 2, 0, 450, '#ff4d4d', 0], ['12V / PWOK', 3, 0, 14, '#2fd4b5', 1]], lines: [[1, 300, 'rgba(255,77,94,.75)', '300 V'], [1, 320, 'rgba(90,169,255,.6)', '']], dig: [4, 2, 5.5, 1, '#5aa9ff'],
     legend: [['Vin（ATS 之後）', '#ffb547'], ['Vbulk', '#ff4d4d'], ['12 V 輸出', '#2fd4b5'], ['PWOK', '#5aa9ff']],
     note: '紅色虛線是 300 V：Bulk 低於它，LLC 就無法維持輸出。藍色虛線 320 V 是 PWOK 預警線，PWOK 會比輸出先掉，讓伺服器有時間反應。' },
@@ -5078,11 +5517,12 @@ function updateHighlights() {
 const WHITE = new THREE.Color('#ffffff');
 
 function updateParticles(dt) {
-  const live = mode === 'ats', bat = M.simKind === 'bat';
+  const live = mode === 'ats', bat = M.simKind === 'bat', rack = M.simKind === 'rack';
   const pos = mainPts.geometry.attributes.position.array, col = mainPts.geometry.attributes.color.array;
   // BBU energy runs both ways: +1 discharge (cells → bus), -1 charge (bus → cells, slower), 0 idle
   const dir = bat ? (live ? (sim.mode === 'dsg' ? 1 : sim.mode === 'chg' ? -1 : 0) : flowDir) : 1;
-  const upOK = !live || bat || sim.inputOK, dnOK = !live || bat || sim.out;
+  let upOK = !live || bat || sim.inputOK, dnOK = !live || bat || sim.out;
+  if (rack) { upOK = live ? sim.psuKW + sim.chg > 0.05 : flowStage !== 7; dnOK = live ? sim.srv : true; }
   const adv = flowSpeed * dt / main.total * (live ? 0.8 : 1) * (dir < 0 ? 0.45 : 1) * dir;
   for (let k = 0; k < NMAIN; k++) {
     let u = mainU[k] + adv; if (u >= 1) u -= 1; if (u < 0) u += 1; mainU[k] = u;
@@ -5097,15 +5537,17 @@ function updateParticles(dt) {
   }
   mainPts.geometry.attributes.position.needsUpdate = true; mainPts.geometry.attributes.color.needsUpdate = true;
   for (const f in feedCurves) {
-    const on = live ? (sim.inputOK && sim.sel === f) : f === 'A';
-    feedTubes[f].material.opacity = (live ? sim.feed[f] : true) ? 0.45 : 0.08;
-    const pa = feedPts[f].geometry.attributes.position.array, ca = feedPts[f].geometry.attributes.color.array, cv = feedCurves[f];
+    let on = live ? (sim.inputOK && sim.sel === f) : f === 'A', lit = live ? sim.feed[f] : true, rev = false;
+    if (rack && f === 'BBU') { on = live ? sim.bbuKW > 0.01 || sim.chg > 0 : flowStage === 7; rev = live && sim.bbuKW <= 0.01; lit = live ? sim.bbuOn : true; }
+    else if (rack) on = live ? sim.n > 0 && sim.useFeed === f : flowStage !== 7 && f === 'A';
+    feedTubes[f].material.opacity = lit ? 0.45 : 0.08;
+    const pa = feedPts[f].geometry.attributes.position.array, ca = feedPts[f].geometry.attributes.color.array, cv = feedCurves[f], fc = stageCol[(M.feedStage || {})[f] || 0];
     for (let k = 0; k < NFEED; k++) {
-      let u = feedU[f][k] + flowSpeed * dt / cv.total * 0.5; if (u >= 1) u -= 1; feedU[f][k] = u;
+      let u = feedU[f][k] + flowSpeed * dt / cv.total * (rev ? -0.25 : 0.5); if (u >= 1) u -= 1; if (u < 0) u += 1; feedU[f][k] = u;
       if (!on) { pa[k * 3 + 1] = -999; continue; }
       cv.curve.getPointAt(u, _p); _p.y += 0.12 * Math.sin(u * 30 - time * 4);
       pa[k * 3] = _p.x; pa[k * 3 + 1] = _p.y; pa[k * 3 + 2] = _p.z;
-      ca[k * 3] = stageCol[0].r; ca[k * 3 + 1] = stageCol[0].g; ca[k * 3 + 2] = stageCol[0].b;
+      ca[k * 3] = fc.r; ca[k * 3 + 1] = fc.g; ca[k * 3 + 2] = fc.b;
     }
     feedPts[f].geometry.attributes.position.needsUpdate = true; feedPts[f].geometry.attributes.color.needsUpdate = true;
   }
@@ -5113,6 +5555,27 @@ function updateParticles(dt) {
 
 function updateLiveLabels() {
   if (mode !== 'ats') return;
+  if (M.simKind === 'rack') {
+    for (const k in feedLabels) {
+      const fl = feedLabels[k], ok = sim.feed[k], used = sim.n > 0 && sim.useFeed === k;
+      fl.el.textContent = `Feed ${k} · ${ok ? (used ? '供電中' : '待命（備援）') : '斷電'}`;
+      fl.el.style.color = ok ? (used ? '#3ddc84' : '#e6edf3') : '#ff4d5e';
+      fl.el.style.borderColor = ok ? '#2f4a3a' : '#7a2a33';
+    }
+    if (busLabel) {
+      const e = busLabel.element;
+      e.textContent = `52 V 匯流排 ${sim.vbus.toFixed(1)} V · ${{ psu: 'PSU 供電', mix: 'PSU + BBU', bbu: 'BBU 放電中', none: '失電' }[sim.src]}`;
+      e.style.color = sim.vbus > 51.4 ? '#3ddc84' : sim.vbus > 46 ? '#ffb547' : '#ff4d5e';
+      e.style.borderColor = sim.bbuKW > 0.01 ? '#5aa9ff' : '#2f4a3a';
+    }
+    if (socLabel) {
+      const e = socLabel.element;
+      e.textContent = `BBU ${(sim.soc * 100).toFixed(0)}% · ${!sim.bbuOn ? '已拔出' : sim.bbuKW > 0.01 ? `放電 ${sim.bbuKW.toFixed(1)} kW` : sim.chg > 0 ? `充電 ${sim.chg.toFixed(1)} kW` : '待命'}`;
+      e.style.color = !sim.bbuOn ? '#ff4d5e' : sim.soc > 0.5 ? '#3ddc84' : sim.soc > 0.2 ? '#ffb547' : '#ff4d5e';
+      e.style.borderColor = '#2f4a3a';
+    }
+    return;
+  }
   for (const k in feedLabels) {
     const fl = feedLabels[k], ok = sim.feed[k], used = sim.inputOK && sim.sel === k;
     fl.el.textContent = `Feed ${k} · ${ok ? (used ? '使用中' : '待命') : '斷電'}`;
@@ -5222,7 +5685,7 @@ if (wantGlb(MODELS[initKey])) {
 }
 loadModel(initKey, { fromIntro: true });
 resize();
-camera.position.copy(homePos());
+camTween = null; camera.position.copy(homePos()); controls.target.copy(HOME_T);
 window.__psuReady = true;
 $('#loading').hidden = true;
 // still downloading after the wait: say so, and fetchGlb swaps the model in when it arrives
@@ -5230,5 +5693,5 @@ if (wantGlb(M) && !(M.key in glbDone)) { $('#glbPill').textContent = '載入高�
 requestAnimationFrame(loop);
 for (const k in MODELS) if (wantGlb(MODELS[k])) fetchGlb(k);   // fetch the other high-quality models in the background
 if (quality === 'high') fetchGlb('bench');
-if (/[?&]debug/.test(location.search)) window.__psu = { THREE, renderer, scene, camera, controls, get fixComps() { return fixComps; }, get teHp() { return teHp; }, get fixRoot() { return fixRoot; }, get benchHq() { return benchHq; }, get comps() { return comps; }, get M() { return M; }, get coverGroup() { return coverGroup; }, get fanBlades() { return fanBlades; }, get leds() { return leds; }, get relayLed() { return relayLed; }, setLed, loadModel, setCover: v => setCover(v) };
+if (/[?&]debug/.test(location.search)) window.__psu = { THREE, renderer, scene, camera, controls, get fixComps() { return fixComps; }, get teHp() { return teHp; }, get fixRoot() { return fixRoot; }, get benchHq() { return benchHq; }, get comps() { return comps; }, get M() { return M; }, get coverGroup() { return coverGroup; }, get fanBlades() { return fanBlades; }, get leds() { return leds; }, get relayLed() { return relayLed; }, get rackLeds() { return rackLeds; }, get rackSlots() { return rackSlots; }, get builtHq() { return builtHq; }, get sim() { return sim; }, setLed, loadModel, setCover: v => setCover(v) };
 </script>
