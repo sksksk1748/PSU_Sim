@@ -6,6 +6,7 @@
 |---|---|---|---|
 | 3 kW 12 V CRPS | `crps12.blend` | `../models/crps12.glb` | ![crps12](renders/crps12_open.jpg) |
 | 4.4 kW 52 V | `dc52.blend` | `../models/dc52.glb` | ![dc52](renders/dc52_open.jpg) |
+| 6 kW 800 V DC → 52 V | `dc800.blend` | `../models/dc800.glb` | ![dc800](renders/dc800_open.jpg) |
 | BBU 電池備援 | `bbu.blend` | `../models/bbu.glb` | ![bbu](renders/bbu_open.jpg) |
 | 52 V 機櫃 Rack | `rack.blend` | `../models/rack.glb` | ![rack](renders/rack_hero.jpg) |
 | TE 測試台架（52 V 用） | `bench.blend` | `../models/bench.glb` | ![bench](renders/bench_fixture.jpg) |
@@ -17,7 +18,7 @@
 | 檔案 | 用途 |
 |---|---|
 | `<model>.blend` | 各模型的 Blender 檔，可以直接打開修改 |
-| `build_<model>.py` | 產生 `<model>.blend` 的腳本，零件位置和尺寸都和 `index.html` 的簡化模型一樣：`build_crps12.py` ↔ `MODEL_A.build()`、`build_dc52.py` ↔ `MODEL_B.build()`、`build_bbu.py` ↔ `MODEL_C.build()`、`build_rack.py` ↔ `MODEL_R.build()`、`build_bench.py` ↔ `buildFixture()` |
+| `build_<model>.py` | 產生 `<model>.blend` 的腳本，零件位置和尺寸都和 `index.html` 的簡化模型一樣：`build_crps12.py` ↔ `MODEL_A.build()`、`build_dc52.py` ↔ `MODEL_B.build()`、`build_dc800.py` ↔ `MODEL_D.build()`、`build_bbu.py` ↔ `MODEL_C.build()`、`build_rack.py` ↔ `MODEL_R.build()`、`build_bench.py` ↔ `buildFixture()` |
 | `lib/core.py` | 共用工具：座標換算、材質、倒角、印字貼圖、預覽算圖、匯出 GLB |
 | `lib/parts.py` | 零件產生器：TO-247、散熱片、環形電感、變壓器、電容、IC、繼電器、C20 插座、風扇、外殼… |
 | `export_glb.py` | 把（改過的）`.blend` 匯出成網頁用的 GLB |
@@ -52,8 +53,8 @@
 | `part__<id>`（empty） | 一個可點選的零件，`<id>` 要和 `index.html` 裡的零件 id 一樣，例如 `part__bulk` |
 | `cover`（empty） | 上蓋，掀蓋和透明動畫 |
 | `fanblades`（empty，原點在轉軸） | 風扇轉子，繞 X 軸旋轉 |
-| `led__0`、`led__1`、`led__2` | 前面板 LED（AC A、AC B、DC OK） |
-| `relayled__A`、`relayled__B` | ATS 繼電器旁的 LED |
+| `led__0`、`led__1`、`led__2` | 前面板 LED（AC A、AC B、DC OK；800 V DC 機種是 DC IN、ISO、DC OK） |
+| `relayled__A`、`relayled__B` | ATS 繼電器旁的 LED（800 V DC 機種：A 是預充電旁路，B 是絕緣監測板） |
 | 材質 `pcb_silk` | PCB 絲印面，網頁會換成即時繪製的絲印 |
 | 材質 `sticker` | 上蓋規格貼紙，網頁會換成即時繪製的貼紙 |
 | `socled__0`…`socled__4` | BBU 前面板的電量燈 |

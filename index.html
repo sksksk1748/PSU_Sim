@@ -208,6 +208,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 .keys kbd{font:600 11px var(--f-mono);background:#1d2733;border:1px solid #33435a;border-bottom-width:2px;border-radius:4px;padding:2px 6px;margin-right:6px;color:var(--fg)}
 .intro-card .fine{font-size:11.5px;color:#76879a;line-height:1.6}
 .pick{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.pick button:last-child:nth-child(odd){grid-column:1/-1}
 .pick button{display:flex;flex-direction:column;gap:6px;text-align:left;padding:14px;border-radius:10px;border:1px solid #33445a;background:#141d27;min-width:0}
 .pick button:hover{border-color:var(--ac);background:#1a2531}
 .pick b{font:700 18px/1.15 var(--f-display)}
@@ -310,6 +311,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
       <select id="modelSel">
         <option value="crps12">3 kW · 12 V（雙輸入 ATS）</option>
         <option value="dc52">4.4 kW · 52 V（資料中心）</option>
+        <option value="dc800">6 kW · 800 V DC → 52 V（DC/DC）</option>
         <option value="bbu">BBU 電池備援（52 V 匯流排）</option>
         <option value="rack">52 V 機櫃 Rack（電源架 + BBU）</option>
       </select>
@@ -347,14 +349,16 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 
   <div id="intro">
     <div class="intro-card glass">
-      <span class="eyebrow">伺服器電源教學模型 · 四種模型</span>
+      <span class="eyebrow">伺服器電源教學模型 · 五種模型</span>
       <h2>把伺服器電源打開來看</h2>
-      <p>選一個機種開始拆解。電源 (PSU) 的電能從前面板的 AC 輸入進來，一路往後走到輸出端；BBU 則是電池和 52 V 匯流排之間雙向流動；機櫃把 PSU 和 BBU 裝在一起，看電怎麼送到每台伺服器。每個零件都可以點開來看，也可以隨時在上方切換機種比較差異。</p>
+      <p>選一個機種開始拆解。電源 (PSU) 的電能從前面板的輸入（AC，或 800 V 直流）進來，一路往後走到輸出端；BBU 則是電池和 52 V 匯流排之間雙向流動；機櫃把 PSU 和 BBU 裝在一起，看電怎麼送到每台伺服器。每個零件都可以點開來看，也可以隨時在上方切換機種比較差異。</p>
       <div class="pick">
         <button data-pick="crps12"><b>3 kW · 12 V</b><i class="hqtag">Blender 高細節模型</i><span>1U CRPS 外形，雙 AC 輸入、內建 ATS，金手指輸出 12 V。</span>
           <span class="flowline"><b style="background:#ffb547">AC×2</b>→<b style="background:#ffb547">ATS</b>→<b style="background:#ff8a3d">整流</b>→<b style="background:#ff6b3d">PFC</b>→<b style="background:#b48cff">LLC</b>→<b style="background:#2fd4b5">12 V</b></span></button>
         <button data-pick="dc52"><b>4.4 kW · 52 V</b><i class="hqtag">Blender 高細節模型</i><span>資料中心 48 V 級機櫃用。雙 AC 輸入 + ATS、無橋圖騰柱 PFC、雙相 LLC，輸出接 52 V 匯流排與電池備援。</span>
           <span class="flowline"><b style="background:#ffb547">AC×2</b>→<b style="background:#ffb547">ATS</b>→<b style="background:#ff6b3d">圖騰柱 PFC</b>→<b style="background:#b48cff">LLC×2</b>→<b style="background:#2fd4b5">52 V</b>→<b style="background:#5aa9ff">BBU</b></span></button>
+        <button data-pick="dc800"><b>6 kW · 800 V → 52 V</b><i class="hqtag">Blender 高細節模型</i><span>800 V 直流配電用的 DC/DC 電源：沒有 PFC 和 ATS，改成預充電、雙極保險絲和絕緣監測，兩組 LLC 輸入串聯，用 650 V GaN。</span>
+          <span class="flowline"><b style="background:#ff4d4d">800 V DC</b>→<b style="background:#ff4d4d">預充電</b>→<b style="background:#ff8a3d">2 × 400 V</b>→<b style="background:#b48cff">LLC×2</b>→<b style="background:#2fd4b5">52 V</b></span></button>
         <button data-pick="bbu"><b>BBU 電池備援</b><i class="hqtag">Blender 高細節模型</i><span>掛在 52 V 匯流排上的鋰電池備援單元。AC 斷電時放電撐住機櫃，平時從匯流排充電。</span>
           <span class="flowline"><b style="background:#8bd17c">電芯 14S8P</b>→<b style="background:#8bd17c">BMS</b>→<b style="background:#b48cff">雙向 DC-DC</b>⇄<b style="background:#2fd4b5">52 V</b></span></button>
         <button data-pick="rack"><b>52 V 機櫃 Rack</b><i class="hqtag">Blender 高細節模型</i><span>把 52 V PSU 和 BBU 裝進機櫃：電源架 6 台 PSU（N+1）、BBU 架、背面的垂直 52 V 匯流排和 14 台伺服器。</span>
@@ -397,6 +401,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /* ================= SHARED DATA ================= */
 const ZONES = {
   ac:        { name: 'AC 輸入區',     color: '#ffb547' },
+  dcin:      { name: '800 V 直流輸入區', color: '#ffb547' },
   primary:   { name: '一次側（高壓）', color: '#ff6b3d' },
   iso:       { name: '跨隔離邊界',     color: '#b48cff' },
   secondary: { name: '二次側（低壓）', color: '#2fd4b5' },
@@ -408,7 +413,7 @@ const ZONES = {
   bus:       { name: '52 V 配電',      color: '#2fd4b5' },
   load:      { name: '伺服器與網路（負載）', color: '#ff8fb1' },
 };
-const ZONE_ORDER = ['ac', 'primary', 'iso', 'secondary', 'shelf', 'bus', 'battery', 'conv', 'load', 'control', 'mech'];
+const ZONE_ORDER = ['ac', 'dcin', 'primary', 'iso', 'secondary', 'shelf', 'bus', 'battery', 'conv', 'load', 'control', 'mech'];
 
 /* waveform helpers */
 const nz = x => Math.sin(x * 1371.3) * 0.5 + Math.sin(x * 2903.7 + 1.3) * 0.3 + Math.sin(x * 6007.1 + 0.7) * 0.2;
@@ -1546,6 +1551,374 @@ const MODEL_B = {
   },
 };
 /* ================================================================
+   MODEL D — 800 V DC → 52 V DC/DC PSU (generic, 800 V DC data-center distribution)
+   Same chassis as the 4.4 kW unit. No PFC, no ATS: HV DC inlet with HVIL pins, fuses on both poles,
+   insulation monitoring, pre-charge, split DC-link, two LLCs input-series / output-parallel (ISOP).
+   ================================================================ */
+const CMP_DC800 = `<div class="cmp">
+  <span class="h"></span><span class="h">4.4 kW AC 機種</span><span class="h">這台 800 V DC</span>
+  <span class="k">輸入</span><span class="v">200–277 Vac × 2</span><span class="v now">800 Vdc × 1</span>
+  <span class="k">滿載輸入電流</span><span class="v">≈ 16 A</span><span class="v now">≈ 7.7 A</span>
+  <span class="k">PFC / 整流</span><span class="v">圖騰柱 PFC</span><span class="v now">不需要</span>
+  <span class="k">雙路備援</span><span class="v">PSU 內 ATS</span><span class="v now">上游處理</span>
+  <span class="k">PSU 內儲能</span><span class="v">1500 µF · 11.6 ms</span><span class="v now">60 µF · ≈ 1 ms</span>
+  <span class="k">一次側開關</span><span class="v">650 V GaN</span><span class="v now">650 V GaN（兩組串聯）</span>
+  <span class="k">輸出</span><span class="v">52 V · 85 A</span><span class="v now">52 V · 115 A</span>
+</div>`;
+const MODEL_D = {
+  key: 'dc800', glb: 'models/dc800.glb', simKind: 'hvdc', simTab: '直流供電模擬', zoneBtn: '一次側 / 二次側', busLabel: true,
+  legend: [['#ff4d4d', '800 V 直流'], ['#ff8a3d', '分壓 2 × 400 V'], ['#b48cff', '高頻交流'], ['#2fd4b5', '52 V 低壓直流']],
+  eyebrow: 'DC/DC PSU · 800 V → 52 V 教學模型',
+  storeKey: 'psu-lab-visited-dc800',
+  isoX: 4.4, acEnd: -6.4,
+  zoneNames: ['800 V 直流輸入區', '一次側 · 800 V', '二次側 · 52 V SELV'],
+  bulkNode: 6,
+  flowLead: '電從前面板的 800 V 直流連接器進來，先經過雙極保險絲、EMI 濾波和預充電，在 DC-link 分成上下兩個 400 V，交給兩組輸入串聯的 LLC，最後在二次側並聯成 52 V。這台沒有 PFC，也沒有 ATS。點選每一級看示波器波形。',
+  stages: [
+    { name: '800 V 直流輸入',   v: '650–900 Vdc · HVIL 連鎖',      comps: ['dc_inlet'], wave: 'dcin' },
+    { name: '雙極保護 / 絕緣監測', v: '+ / − 各一顆保險絲',          comps: ['dc_fuse', 'gfd'], wave: 'gfd' },
+    { name: 'EMI 濾波',          v: '共模電感 + 薄膜 X / Y 電容',    comps: ['emi'], wave: 'emi' },
+    { name: '預充電',            v: '電阻限流 → SiC 旁路',           comps: ['precharge', 'dsp_pri'], wave: 'pre' },
+    { name: 'DC-link 分壓',      v: '800 V → 上 400 V + 下 400 V',  comps: ['dclink'], wave: 'link' },
+    { name: 'ISOP LLC ×2',       v: '輸入串聯 · 650 V GaN',          comps: ['llc_sw', 'resonant'], wave: 'llc' },
+    { name: '變壓器隔離 ×2',     v: '每組 400 V → 52 V',             comps: ['xfmr', 'isolator', 'sb'], wave: 'xfmr' },
+    { name: '同步整流 · 輸出並聯', v: '100–150 V MOSFET',            comps: ['sr'], wave: 'sr' },
+    { name: '輸出濾波 / 熱插拔',  v: '52 Vdc · 115 A',               comps: ['outcap', 'shunt', 'dsp_sec', 'oring'], wave: 'out' },
+    { name: '52 V 匯流排',       v: '機櫃 busbar',                   comps: ['connector'], wave: 'bus' },
+  ],
+  stageColors: ['#ff4d4d', '#ff4d4d', '#ff4d4d', '#ff4d4d', '#ff8a3d', '#b48cff', '#b48cff', '#2fd4b5', '#2fd4b5', '#2fd4b5'],
+  stageKinds: ['dc', 'dc', 'dc', 'dc', 'dc', 'hf', 'hf', 'dc', 'dc', 'dc'],
+  nodes: [
+    [-13.4, 2.6, -1.75, 0], [-12.1, 1.6, -1.75, 1], [-10.4, 3.0, -1.4, 2], [-8.9, 3.0, -1.4, 2], [-7.4, 2.4, -0.4, 3],
+    [-5.5, 3.5, -0.6, 4], [-4.0, 3.5, -0.6, 4], [-1.6, 3.8, -0.3, 5], [1.8, 3.0, -0.6, 5],
+    [4.4, 3.6, -0.1, 6], [6.8, 3.0, -0.1, 7], [9.0, 2.3, -0.6, 8],
+    [12.1, 1.3, 0.3, 8], [13.2, 1.0, -0.4, 8], [14.6, 1.2, -1.1, 9], [16.5, 1.5, -1.1, 9],
+  ],
+  feeds: { DC: [[-17.4, 2.0, -1.75], [-16.2, 2.0, -1.75], [-14.8, 2.3, -1.75], [-13.4, 2.6, -1.75]] },
+  feedLabels: [['DC', -1.75, [-17.0, 3.0, -1.75]]],
+  atsView: { pos: [-14, 15, 24], target: [0, 1.6, 0] },
+  fw: {
+    lead: '這台 800 V 直流電源有 2 顆可以燒錄的 MCU：Primary（在 800 V 側）和 Secondary。上位機透過 CAN 接到二次側 DSP；二次側當閘道，經數位隔離器用 UART 轉給一次側 MCU。',
+    pmLead: '機櫃管理控制器 (BMC) 是 PMBus 主控端，直接接到二次側 DSP（從端位址 0x58）；800 V 側的 Primary MCU 要靠二次側經數位隔離器用 UART 轉送。',
+    order: ['pri', 'sec'],
+    orderWhy: '先更新經過轉送的 Primary，最後才更新負責轉送的 Secondary，避免更新到一半失去轉送能力。',
+    chain: [{ n: 'host', t: '上位機' }, { l: 'CAN', a: 'host>pins' }, { n: 'sec', t: 'Secondary' }, { l: 'UART（隔離）', a: 'sec>iso' }, { n: 'pri', t: 'Primary' }],
+    view: { pos: [3, 23, 29], target: [1, 1, 0] },
+    nodes: { host: [19.4, 1.5, -2.6], pins: [16.3, 1.4, -2.6], xcvr: [12.4, Y0 + 0.12, -2.1], sec: [8.0, Y0 + 0.95, 3.13], iso: [4.4, Y0 + 0.14, 3.25], pri: [-5.15, Y0 + 1.1, 3.08] },
+    edges: [['host', 'pins', 'CAN'], ['pins', 'xcvr', 'CAN'], ['xcvr', 'sec', 'CAN'], ['sec', 'iso', 'UART'], ['iso', 'pri', 'UART']],
+    nodeLabels: { xcvr: 'CAN 收發器', iso: '數位隔離器 · UART 跨隔離' },
+    targets: [
+      { id: 'pri', name: 'Primary MCU', comp: 'dsp_pri', addr: 0x7E1, resp: 0x7E9, hops: ['host', 'pins', 'xcvr', 'sec', 'iso', 'pri'], size: 96, ver: '1.0.6', next: '1.1.0',
+        family: DSC_FAMILY, core: DSC_CORE, flash: '128 KB',
+        role: '預充電時序與 SiC 旁路控制、量測 Vin / Iin / 上下半電壓、監看 HVIL 與絕緣監測，異常時直接關閉 LLC。', link: 'CAN → Secondary 轉送 → UART（經數位隔離器）' },
+      { id: 'sec', name: 'Secondary DSP', comp: 'dsp_sec', addr: 0x7E0, resp: 0x7E8, hops: ['host', 'pins', 'xcvr', 'sec'], size: 192, ver: '1.3.1', next: '1.4.0',
+        family: DSC_FAMILY, core: DSC_CORE, flash: '256 KB',
+        role: '兩組 LLC 的頻率與相位、輸入均壓、SR 時序、下垂均流、保護與 PMBus / CAN 通訊；FW 更新時當閘道。', link: 'CAN（直接連到收發器）' },
+    ],
+  },
+  subs: {
+    dc_inlet: [['+ 電源針', -15.35, 2.05, -1.05], ['− 電源針', -15.35, 2.05, -2.45], ['PE 接地針（最長：先接後斷）', -15.35, 2.55, -1.75], ['HVIL 連鎖針 ×2（最短：先斷）', -15.35, 1.45, -1.75], ['橘色高壓連接器本體', -14.1, 3.05, -1.75]],
+    dc_fuse: [['F1 + 極保險絲（1000 Vdc）', -12.1, Y0 + 0.75, -0.95], ['F2 − 極保險絲（1000 Vdc）', -12.1, Y0 + 0.75, -2.55]],
+    gfd: [['高阻值分壓電阻串（+ / − 對 PE）', -12.2, Y0 + 0.55, 1.05], ['絕緣量測 ADC', -11.65, Y0 + 0.55, 1.85], ['絕緣狀態 LED', -12.9, Y0 + 0.5, 1.95]],
+    emi: [['LF1 共模電感 · 第 1 級', -10.4, Y0 + 2.15, -1.4], ['LF2 共模電感 · 第 2 級', -8.9, Y0 + 2.15, -1.4], ['CX1 / CX2 薄膜 X 電容（1000 V）', -9.45, Y0 + 1.1, 1.6], ['CY1 / CY2 Y 電容（對地）', -9.8, Y0 + 1.05, -3.15]],
+    precharge: [['R1 預充電阻（鋁殼）', -7.45, Y0 + 0.75, 1.3], ['Q1 / Q2 SiC 旁路 MOSFET（1200 V）', -7.635, Y0 + 2.2, -1.6], ['旁路狀態 LED', -7.45, Y0 + 0.3, 0.0]],
+    dclink: [['C1 上半 · 400 V（薄膜）', -5.5, Y0 + 2.7, -1.9], ['C2 上半 · 400 V', -4.0, Y0 + 2.7, -1.9], ['C3 下半 · 400 V', -5.5, Y0 + 2.7, 0.75], ['C4 下半 · 400 V', -4.0, Y0 + 2.7, 0.75], ['中點 · 均壓電阻', -2.95, Y0 + 0.2, 2.35]],
+    llc_sw: [['Q3–Q6 上組全橋（650 V GaN）', -1.335, Y0 + 2.2, -1.8], ['Q7–Q10 下組全橋（650 V GaN）', -1.335, Y0 + 2.2, 1.6], ['鋁散熱片', -0.5, Y0 + 3.0, -3.4]],
+    resonant: [['LR1 諧振電感 · 上組', 1.8, Y0 + 1.1, -2.9], ['CR1 · 上組 (PP 薄膜)', 1.8, Y0 + 0.9, -1.75], ['LR2 諧振電感 · 下組', 1.8, Y0 + 1.1, 0.3], ['CR2 · 下組 (PP 薄膜)', 1.8, Y0 + 0.9, 1.45]],
+    xfmr: [['T1 主變壓器 · 上組', 4.4, Y0 + 2.6, -1.65], ['T2 主變壓器 · 下組', 4.4, Y0 + 2.6, 1.55], ['一次側繞組（黃膠帶）', 3.45, Y0 + 1.5, 1.55], ['二次側銅箔繞組', 5.35, Y0 + 1.5, 1.55]],
+    sb: [['T3 輔助變壓器', 4.4, Y0 + 0.95, -3.3], ['Q11 1700 V SiC MOSFET（返馳開關）', 3.3, Y0 + 1.6, -3.3], ['輔助輸出電容', 5.4, Y0 + 0.6, -3.35]],
+    isolator: [['U7 加強絕緣數位隔離器', 4.4, Y0 + 0.14, 3.25]],
+    sr: [['SR 子板 · 上組（100–150 V MOSFET ×12）', 6.8, Y0 + 2.4, -1.65], ['SR 子板 · 下組（×12）', 6.8, Y0 + 2.4, 1.55]],
+    outcap: [['L3 輸出電感 · 上組', 8.4, Y0 + 1.2, -2.0], ['L4 輸出電感 · 下組', 8.4, Y0 + 1.2, 0.9], ['80 V 電解電容 ×14', 10.08, Y0 + 1.6, -0.2], ['固態高分子電容 ×6', 11.25, Y0 + 0.75, 2.9]],
+    shunt: [['RS1 分流電阻（錳銅）', 12.1, Y0 + 0.42, 0.3], ['電流感測放大器', 12.1, Y0 + 0.08, -0.75]],
+    oring: [['Q31–Q34 熱插拔 / ORing MOSFET', 13.2, Y0 + 0.15, 0.0], ['熱插拔控制器', 13.2, Y0 + 0.1, -2.8], ['TVS 突波吸收二極體', 13.2, Y0 + 0.3, 2.8]],
+    connector: [['52 V 銅夾', 16.0, 2.35, -1.1], ['RTN 銅夾（回流）', 16.0, 2.35, 1.3], ['訊號針腳：PMBus · CAN · 存在偵測', 16.3, 1.6, -2.6], ['內部銅排 +52 V', 14.17, Y0 + 0.1, -1.1], ['內部銅排 RTN', 14.17, Y0 + 0.1, 1.3], ['連接器本體', 14.9, 2.6, 0.1]],
+    dsp_pri: [['Primary MCU（800 V 側 · 韌體 1）', -5.15, Y0 + 1.45, 3.08], ['控制子卡', -4.15, Y0 + 1.8, 3.0]],
+    dsp_sec: [['Secondary DSP（韌體 2 · PMBus / CAN）', 8.0, Y0 + 1.3, 3.13], ['EEPROM / 監控 IC', 8.95, Y0 + 1.2, 3.13], ['CAN 收發器', 12.4, Y0 + 0.1, -2.1]],
+    fan: [['風扇 · 前方進風', -14.5, 3.85, 1.7], ['扇葉 / 馬達', -15.0, 2.15, 1.7]],
+    pcb: [['隔離帶（白色虛線）', 4.4, 0.51, -3.55], ['安規開槽 (slot)', 4.4, 0.51, -0.05], ['一次側 · 800 V 區', -2.6, 0.51, 3.3], ['二次側 · 52 V SELV', 8.6, 0.51, -3.4]],
+    housing: [['把手', -16.05, 3.2, 3.15], ['綠色卸除卡榫', -15.35, 0.5, -3.1], ['狀態 LED：DC IN · ISO · DC OK', -15.15, 3.75, -1.75], ['前面板進風孔', -15.1, 3.7, 1.7]],
+  },
+  exploreNote: () => `<div><p class="chain-t">和 4.4 kW AC 機種比一比</p>${CMP_DC800}</div>`,
+  defs: [
+   { id:'dc_inlet', zone:'dcin', name:'800 V 直流輸入連接器', en:'HV DC Inlet · +/− · PE · HVIL pins', stage:0, explode:[-3,1.5,0],
+     desc:'一個連接器取代兩個 AC 插座：正負兩支大電流電源針、一支 PE 接地針，以及兩支比較短的 HVIL（高壓連鎖）針。插入時 PE 最先接觸、HVIL 最後接上；拔出時 HVIL 最先斷開，PSU 收到訊號就立刻停止 LLC，等電源針真正分開時電流已經接近 0。直流沒有過零點，帶載拔插的電弧不會自己熄滅，所以這個順序非常重要。',
+     specs:[['輸入電壓','800 Vdc 標稱（示意 650–900 V）'],['輸入電流','≈ 7.7 A @ 800 V、6 kW 滿載'],['針腳','+ / − 電源、PE、HVIL × 2'],['顏色','高壓直流常用橘色標示']],
+     tip:'同樣 6 kW，800 V 輸入的電流只有 52 V 的約 1/15，導線可以細很多。這是資料中心開始討論 800 V 直流配電的主要原因之一：機櫃功率越來越大，銅用量和線路損耗都會大幅下降。' },
+   { id:'dc_fuse', zone:'dcin', name:'雙極保險絲', en:'Fuses on Both Poles (1000 Vdc rated)', stage:1, explode:[0,2.5,0],
+     desc:'正負兩極各串一顆保險絲。800 V 匯流排常做成 ±400 V 對地浮接，兩極對地都有電壓，任何一極接地短路都可能流出大電流，所以兩極都要保護。直流保險絲必須在沒有過零點的情況下熄滅電弧，額定直流電壓要涵蓋 1000 V，不能拿 AC 保險絲代替。',
+     specs:[['額定電壓','1000 Vdc'],['額定電流','例：15–20 A（依設計）'],['遮斷能力','依匯流排的直流短路電流選擇'],['位置','+ 極、− 極各一顆']],
+     tip:'同一顆保險絲常同時標 AC 和 DC 額定，DC 的額定電壓通常比 AC 低很多。選料時要看 DC 那一欄。' },
+   { id:'gfd', zone:'dcin', name:'對地絕緣監測', en:'Insulation Monitoring · Ground-fault Detection', stage:1, explode:[0,3,0],
+     desc:'800 V 匯流排常以浮接方式配電（IT 系統）：正負極都不直接接地，第一次發生某一極對地短路時不會有大電流，設備可以繼續運轉。代價是一定要能偵測出來：這個電路用高阻值電阻分壓，定時量測正極、負極對 PE 的絕緣電阻，低於門檻就告警。',
+     specs:[['量測','R+ / R− 對 PE 的絕緣電阻'],['正常','數 MΩ 以上'],['告警門檻','例：100 kΩ（示意）'],['回報','經 Primary MCU、數位隔離器送到 PMBus']],
+     tip:'同一條匯流排上通常只能有一個主動式絕緣監測器，多個會互相干擾，所以實際系統常把它放在電源架或機櫃層級；這台模型把它畫在 PSU 裡方便說明。浮接系統的第一個接地故障是「警告」，另一極再接地才是「短路」，所以第一個故障就要排除。' },
+   { id:'emi', zone:'dcin', name:'DC EMI 濾波器', en:'DC-side EMI Filter · CM Chokes + Film X / Y Caps', stage:2, explode:[0,3,0],
+     desc:'直流輸入沒有市電頻率，但 GaN 高速切換的共模雜訊一樣會沿著輸入線跑回 800 V 匯流排，干擾同一條匯流排上的其他設備。這台用兩組共模電感加上 1000 V 級薄膜 X 電容和 Y 電容濾波。',
+     specs:[['結構','2 組共模電感 + X / Y 電容'],['X 電容','1000 V 級薄膜電容'],['Y 電容','容值受漏電流與絕緣監測限制'],['挑戰','GaN 高 dv/dt']],
+     tip:'Y 電容接在高壓和 PE 之間，對絕緣監測來說就是「對地電容」。一條匯流排上幾十台 PSU 的 Y 電容加起來，會拖慢絕緣量測、也會在接地故障時流出更大的漏電流。' },
+   { id:'precharge', zone:'dcin', name:'預充電電路', en:'Pre-charge Resistor + SiC Bypass Switch', stage:3, explode:[0,3,0],
+     desc:'PSU 插進帶電的 800 V 匯流排時，DC-link 電容還是 0 V，直接接上就等於短路。預充電路先讓電流經過電阻慢慢充電（時間常數 τ = R × C），電容到約 95% 時，再用 SiC MOSFET 把電阻旁路掉。旁路開關用固態元件，沒有機械接點，也就沒有直流電弧的問題。',
+     specs:[['預充電阻','例：200 Ω、耐脈衝能量'],['時間常數','200 Ω × 60 µF = 12 ms'],['旁路開關','1200 V SiC MOSFET'],['湧入電流','有預充：≈ 4 A peak']],
+     tip:'到「直流供電模擬」打開「預充電旁路短路」再插入 PSU：800 V 直接灌進電容，湧入電流超過一千安培，保險絲當場熔斷。' },
+   { id:'dclink', zone:'primary', name:'DC-link 薄膜電容（分壓）', en:'Split DC-link Film Capacitors · 2 × 400 V', stage:4, explode:[0,4,0],
+     desc:'800 V 用兩組電容串聯，分成上下兩半各 400 V，中間的「中點」讓兩組 LLC 各取一半當輸入。這裡用薄膜電容而不是電解電容：耐壓高、壽命長、能承受大漣波電流。容量只有約 60 µF，輸入中斷時大約只撐 1 ms，因為 800 V 架構把儲能放在機櫃或機房層級，PSU 內的電容主要用來濾波。',
+     specs:[['結構','2 組串聯（上 / 下各 400 V）'],['等效容量','≈ 60 µF @ 800 V（示意）'],['可用能量','½ × C × (800² − 650²) ≈ 6.5 J'],['保持時間','6 kW 滿載約 1 ms']],
+     tip:'和 4.4 kW AC 機種比：那台的 Bulk 電容存 52 J、撐 11.6 ms，因為要撐過 ATS 切換。到「直流供電模擬」按「800 V 中斷 3 ms」，比較滿載和輕載時撐不撐得過。' },
+   { id:'llc_sw', zone:'primary', name:'ISOP LLC 開關（650 V GaN）', en:'Input-series Output-parallel LLC · 650 V GaN', stage:5, explode:[0,3.5,0],
+     desc:'兩組全橋 LLC 的輸入串聯（一組接上半、一組接下半的 400 V），輸出並聯（一起接 52 V），稱為 ISOP。每顆開關只承受約 400 V，所以可以用 650 V GaN；如果用一組 LLC 直接接 800 V，就得改用 1200 V SiC 或三階 (3-level) 拓撲。兩組切換相位錯開 90°，輸出漣波互相抵消。',
+     specs:[['拓撲','2 組全橋 LLC，輸入串聯、輸出並聯'],['每顆開關承受','≈ 400 V（800 V ÷ 2）'],['元件','650 V GaN × 8'],['相位','兩組錯開 90°']],
+     tip:'ISOP 的關鍵是「均壓」：兩組的輸入是串聯的，如果其中一組多送一點功率，它那半邊的電容就會被多抽電而下降，另一半跟著上升。控制器要隨時修正，否則某一組會過壓。到模擬裡打開「均壓控制失效」看看。' },
+   { id:'resonant', zone:'primary', name:'諧振槽 ×2', en:'Resonant Tanks (Lr, Cr) × 2', stage:5, explode:[0,3,0],
+     desc:'每組 LLC 一組諧振電感 Lr 和諧振電容 Cr，和開關一起實現零電壓切換 (ZVS)，讓 GaN 在高頻下仍然低損耗。',
+     specs:[['Lr','外加電感或變壓器漏感'],['Cr','PP 薄膜電容'],['ZVS','全負載範圍']],
+     tip:'兩組諧振槽的公差，會讓其中一組多送一點功率。在 ISOP 架構裡，這個差異直接變成上下半的電壓不平衡，控制器要靠微調兩組的頻率或相位把它拉回來。' },
+   { id:'xfmr', zone:'iso', name:'主變壓器 ×2', en:'Main Transformers × 2 (one per LLC)', stage:6, explode:[0,4,0],
+     desc:'每組 LLC 一顆，跨越 800 V 一次側和 52 V SELV 二次側。輸入串聯後每顆變壓器的一次側只看到 400 V，匝比和 400 V 輸入的機種差不多；但絕緣要依整個 800 V 的工作電壓設計，爬電距離和絕緣層都比 400 V 機種大。',
+     specs:[['匝比','約 400 V → 52 V（每組）'],['絕緣','加強絕緣，依 800 V 工作電壓設計'],['數量','2 顆，每組 LLC 一顆']],
+     tip:'上組變壓器的一次側整個浮在 400–800 V 的電位上，下組在 0–400 V。兩顆的繞組電壓一樣，但上組對二次側的絕緣壓力比較大，設計時要以最嚴苛的那一顆為準。' },
+   { id:'sb', zone:'iso', name:'輔助電源（1700 V SiC）', en:'Auxiliary Flyback · 1700 V SiC MOSFET', stage:6, explode:[0,3,0],
+     desc:'主輸出關閉時，控制器、風扇和絕緣監測還是需要電。輔助電源直接從 800 V 取電，單開關返馳式架構的開關要承受輸入電壓加上反射電壓，可能超過 1100 V，所以用 1700 V SiC MOSFET。',
+     specs:[['輸入','650–900 Vdc'],['開關','1700 V SiC MOSFET'],['輸出','一次側偏壓、二次側 12 V 待機']],
+     tip:'主功率級可以靠串聯讓每顆開關只看 400 V，但輔助電源通常只有一顆開關，要直接面對全部的輸入電壓，這是 800 V 設計容易被忽略的一角。' },
+   { id:'isolator', zone:'iso', name:'數位隔離器', en:'Reinforced Digital Isolator', stage:6, explode:[0,2.5,0],
+     desc:'Primary MCU 在 800 V 側量測輸入、控制預充電；它和二次側 DSP 之間的 UART、故障與致能訊號都要經過加強絕緣的數位隔離器。',
+     specs:[['介面','UART、故障 / 致能訊號'],['絕緣','加強絕緣，依工作電壓選擇'],['封裝','寬體 SOIC 等長爬電封裝']],
+     tip:'選隔離元件要看連續工作電壓 (VIORM / VIOWM)，不只看測試耐壓。800 V 直流要選連續工作電壓夠高的型號。' },
+   { id:'sr', zone:'secondary', name:'同步整流 ×2（輸出並聯）', en:'Synchronous Rectifiers · outputs in parallel', stage:7, explode:[0,3.5,0],
+     desc:'兩組 LLC 各自的二次側整流，輸出在這裡並聯成 52 V。和 4.4 kW 機種一樣，關斷時要承受約 2 倍輸出電壓再加振鈴，所以用 100–150 V MOSFET。',
+     specs:[['耐壓','100–150 V'],['數量','每組 12 顆（示意）'],['電流','兩組各約 58 A']],
+     tip:'輸入串聯、輸出並聯：輸入側兩組電流相同、電壓平分；輸出側電壓相同、電流平分。所以「輸入均壓」和「輸出均流」其實是同一件事。' },
+   { id:'outcap', zone:'secondary', name:'輸出濾波', en:'Output Inductors & 63–80 V Capacitors', stage:8, explode:[0,3,0],
+     desc:'把整流後的電流濾成平穩的 52 V。兩組交錯 90°，整流後的漣波頻率加倍、幅度變小，輸出電容可以少一些。',
+     specs:[['輸出','52 Vdc · 115 A'],['電容','63–80 V 電解 + 固態高分子'],['漣波','兩組交錯互相抵消']],
+     tip:'同樣是 52 V 輸出，這台 6 kW 的輸出電流比 4.4 kW 機種多約 35%，輸出電感和銅排都要能承受更大的電流。' },
+   { id:'shunt', zone:'secondary', name:'電流感測電阻', en:'Current Sense Shunt', stage:8, explode:[0,2.5,0],
+     desc:'量測 115 A 輸出電流，用於過流保護、均流和 PMBus 回報。',
+     specs:[['材料','錳銅合金'],['阻值','數百 µΩ（示意）'],['放大','電流感測放大器 → 二次側 DSP']],
+     tip:'電流越大，分流電阻的阻值就要越小，否則損耗和發熱太大；但阻值越小，量到的電壓越小，對放大器的偏移誤差越敏感。' },
+   { id:'oring', zone:'secondary', name:'熱插拔 / ORing 控制', en:'Hot-swap & ORing MOSFETs + Controller', stage:8, explode:[0,2.5,0],
+     desc:'輸出端的熱插拔：插上帶電的 52 V 匯流排時限制湧入電流，運作中當理想二極體防止電流倒灌，短路時快速關斷。輸入端的熱插拔則由前面的預充電路負責。',
+     specs:[['元件','MOSFET × 4 + 熱插拔控制器'],['功能','軟啟動、防逆流、短路保護'],['TVS','吸收匯流排突波']],
+     tip:'這台的兩端都接在帶電的匯流排上：輸入是 800 V，輸出是 52 V，所以兩端都需要自己的熱插拔設計。' },
+   { id:'connector', zone:'secondary', name:'匯流排夾式輸出', en:'Busbar Clip Output (52 V / RTN) + Signal Pins', stage:9, explode:[2.5,0,0],
+     desc:'和 4.4 kW 機種一樣，用兩組銅夾夾住機櫃背面的 52 V 和 RTN 銅匯流排，旁邊的小針腳傳 PMBus、CAN、存在偵測。800 V 架構裡，機櫃上通常同時有 800 V 輸入和 52 V（或更低）輸出兩條匯流排。',
+     specs:[['電源接點','52 V / RTN 銅夾'],['訊號','PMBus、CAN、存在偵測'],['安規','52 V < 60 V，屬於 SELV']],
+     tip:'800 V 只走到電源轉換器為止，伺服器那一側仍然是 SELV 的低壓直流，維運人員平常接觸的還是低壓。' },
+   { id:'dsp_pri', zone:'control', name:'Primary MCU（800 V 側）', en:'Primary-side MCU · Pre-charge · Input Sensing · HVIL', stage:3, explode:[0,5,0],
+     desc:'跨在 800 V 上：量 DC-link 電壓決定何時導通 SiC 旁路（預充電時序）、量測 Vin、Iin 和上下半電壓、監看 HVIL 與絕緣監測。異常時直接關閉 LLC 和旁路開關；拔出時啟動主動放電，讓連接器針腳上的殘壓快速降到安全範圍。',
+     specs:[['控制對象','預充電旁路、主動放電、故障關斷'],['量測','Vin、Iin、V上 / V下、絕緣電阻'],['通訊','經數位隔離器 UART 到二次側']],
+     tip:'拔出後連接器的針腳還連著充滿電的 DC-link。若 HVIL 失效，MCU 不知道已經被拔出，就不會啟動主動放電，針腳殘壓只能靠電阻慢慢放掉。' },
+   { id:'dsp_sec', zone:'control', name:'二次側 DSP', en:'Secondary-side DSP · 2 × LLC · Input Balancing · PMBus', stage:8, explode:[0,5,0],
+     desc:'控制兩組 LLC 的頻率與相位、SR 時序與輸出電壓；依 Primary 回報的上下半電壓微調兩組的功率，維持輸入均壓。多台 PSU 並在同一條 52 V 匯流排時負責下垂均流，並透過 PMBus / CAN 回報。',
+     specs:[['控制','2 組 LLC、SR、保護'],['均壓','依上下半電壓差調整兩組功率'],['介面','PMBus / CAN']],
+     tip:'均壓迴路和輸出電壓迴路同時在跑：輸出迴路決定兩組「加起來」送多少功率，均壓迴路只決定兩組之間怎麼分。' },
+   { id:'fan', zone:'mech', name:'風扇', en:'High-speed Fan', stage:null, explode:[-3,0,0],
+     desc:'6 kW、效率約 97.5% 時，PSU 內部約有 150 W 的熱要帶走。少了 PFC 級，熱源比 AC 機種少一級。',
+     specs:[['熱損','≈ 6 kW × 2.5% ≈ 150 W'],['控制','依溫度、負載調速'],['監控','轉速回授，失效告警']],
+     tip:'直流輸入省掉整個 PFC 級，損耗少了約 1%，這是 800 V 直流架構的另一個好處。' },
+   { id:'pcb', zone:'mech', name:'主 PCB', en:'Main Power Board', stage:null, explode:[0,0,0], labelAt:[-11.5,0.7,3.0], focus:[5.2,0.5,0,20],
+     desc:'多層厚銅電路板。800 V 區的走線之間、以及一次側和二次側之間的距離都要比 400 V 機種大；隔離帶在兩顆變壓器中間（白色虛線），挖槽拉長爬電距離。',
+     specs:[['層數','6–10 層'],['安規','依 800 V 工作電壓設計爬電與空間距離'],['材料','高 CTI 板材可縮短爬電距離']],
+     tip:'爬電距離和工作電壓、污染等級、板材的 CTI 有關。用高 CTI 的板材，同樣電壓需要的爬電距離比較短。' },
+   { id:'housing', zone:'mech', name:'外殼與前面板', en:'Chassis · Handle · Latch · Status LEDs', stage:null, explode:[0,-1.2,0], labelAt:[-15.4,4.9,-1.8], focus:[-14.6,2.0,-0.2,13],
+     desc:'金屬外殼提供保護、EMI 屏蔽和接地。前面板有把手、卸除卡榫和狀態 LED（DC IN / ISO / DC OK）。外殼和 PE 連在一起，絕緣監測就是量正負極對它的絕緣電阻。',
+     specs:[['熱插拔','可在帶電的 800 V 與 52 V 匯流排上插拔'],['LED','DC IN、ISO（絕緣）、DC OK'],['接地','外殼接 PE，連接器 PE 針最先接觸']],
+     tip:'拔插 800 V 設備前，維運規範通常要求先確認 HVIL 和連接器機構正常；這台的 ISO 燈亮橘色代表絕緣監測發現對地絕緣偏低。' },
+  ],
+  questions: [
+   { q:'拔出 PSU 時，哪個零件的短針腳會先斷開，讓 PSU 在電源針分開前停止抽電，避免直流電弧？', a:['dc_inlet'], ex:'800 V 直流連接器的 HVIL 連鎖針比電源針短，最先斷開。直流沒有過零點，帶載拔出的電弧不會自己熄滅。' },
+   { q:'800 V 匯流排正負兩極對地都有電壓，所以兩極都要放的過電流保護元件是？', a:['dc_fuse'], ex:'雙極保險絲，額定要看直流 1000 V 那一欄。' },
+   { q:'把 PSU 插進帶電的 800 V 匯流排時，先用電阻限制電容充電電流的是？', a:['precharge'], ex:'預充電路：電阻先限流，電容到約 95% 再由 SiC MOSFET 旁路。' },
+   { q:'800 V 匯流排是浮接的 (IT 系統)，負責量測正負極對地絕緣電阻的是？', a:['gfd'], ex:'對地絕緣監測。第一個接地故障只告警不跳脫，所以一定要能偵測到。' },
+   { q:'800 V 被分成上下兩個 400 V，中點電壓存在哪裡？', a:['dclink'], ex:'DC-link 薄膜電容兩組串聯，中點分別給兩組 LLC。' },
+   { q:'800 V 輸入卻能用 650 V GaN，是因為哪組開關只需要承受約 400 V？', a:['llc_sw'], ex:'ISOP：兩組 LLC 輸入串聯，每組只看到一半的 800 V。' },
+   { q:'只有一顆開關、要直接面對全部輸入電壓，所以用 1700 V SiC MOSFET 的是哪個電路？', a:['sb'], ex:'輔助 / 待機返馳電源，開關承受輸入電壓加反射電壓。' },
+   { q:'跨越 800 V 和 52 V SELV 之間的加強絕緣、把能量傳過去的是？（這台有兩顆）', a:['xfmr'], ex:'主變壓器 ×2，每組 LLC 一顆。' },
+   { q:'兩組 LLC 的輸出在哪裡並聯？關斷時還要承受約 2 倍輸出電壓。', a:['sr'], ex:'同步整流 MOSFET（100–150 V），兩組輸出在二次側並聯。' },
+   { q:'Primary MCU 在 800 V 側，它的訊號要經過什麼才能安全送到二次側？', a:['isolator'], ex:'加強絕緣的數位隔離器，要看連續工作電壓夠不夠。' },
+   { q:'哪個控制器負責微調兩組 LLC 的功率，讓上下兩半平分 800 V？', a:['dsp_sec'], ex:'二次側 DSP 依上下半電壓差調整兩組的功率（輸入均壓）。' },
+   { q:'哪個控制器負責預充電時序、監看 HVIL，並在拔出時啟動主動放電？', a:['dsp_pri'], ex:'800 V 側的 Primary MCU。' },
+   { q:'故障排查：PSU 一插上帶電的 800 V 匯流排，保險絲就熔斷。最可能是哪一級失效？', a:['precharge'], ex:'預充電旁路開關短路，800 V 直接灌進 DC-link 電容，湧入電流上千安培。' },
+   { q:'GaN 高速切換的共模雜訊，靠哪個零件擋住、不讓它跑回 800 V 匯流排？', a:['emi'], ex:'DC EMI 濾波器（共模電感 + 薄膜 X / Y 電容）。' },
+   { q:'量測 115 A 輸出電流，用於過流保護與均流的元件？', a:['shunt'], ex:'電流感測電阻，壓降經放大後給二次側 DSP。' },
+  ],
+  waves: {
+    dcin: { tdiv: '5 ms/div', note: '直流輸入沒有 50 / 60 Hz 正弦，也沒有過零點。±400 V 浮接時，正極對地約 +400 V、負極對地約 −400 V；滿載輸入電流只有約 7.7 A。', ch: [
+      { n: 'V+ 對地', v: '+400 V', c: '#ff4d4d', f: (x, p) => 0.62 + 0.012 * nz(x + p * 0.003) },
+      { n: 'V− 對地', v: '−400 V', c: '#ff9a6b', f: (x, p) => -0.18 + 0.012 * nz(x * 1.3 + p * 0.002 + 2) },
+      { n: 'Iin 輸入電流', v: '≈ 7.7 A', c: '#5ad1ff', f: (x, p) => -0.7 + 0.02 * nz(x * 0.8 + p * 0.001 + 5) }] },
+    gfd: { tdiv: '200 ms/div', note: '絕緣監測在匯流排和 PE 之間注入很小的低頻量測訊號，從流回的電流算出正負極對地的絕緣電阻。正常時是數 MΩ，電流非常小；絕緣變差時量到的電流變大。', ch: [
+      { n: '注入的量測訊號（低頻方波）', v: '±數十 V', c: '#ffd166', f: (x, p) => 0.45 + 0.3 * Math.sign(Math.sin(TAU * (2 * x - p * 0.05))) },
+      { n: '流回的量測電流（含對地電容充電）', v: 'µA 級', c: '#5ad1ff', f: (x, p) => { const f = frac(2 * x - p * 0.05), s = f < 0.5 ? 1 : -1, t = f < 0.5 ? f : f - 0.5; return -0.5 + s * (0.06 + 0.3 * Math.exp(-t * 30)); } }] },
+    emi: { tdiv: '5 µs/div', note: '直流上看到的是 GaN 切換造成的高頻雜訊。兩級共模電感和 Y 電容把它擋在 PSU 內部，回到 800 V 匯流排的只剩很小的漣波。', ch: [
+      { n: '濾波前（GaN 切換雜訊）', v: '', c: '#ff9a6b', f: (x, p) => 0.45 + 0.12 * tri(x * 20 - p) + 0.1 * nz(x + p * 0.37) },
+      { n: '兩級濾波後（匯流排側）', v: '800 V', c: '#ff4d4d', f: (x, p) => -0.45 + 0.012 * nz(x + p * 0.05) }] },
+    pre: { tdiv: '10 ms/div', note: '插入後 DC-link 經 200 Ω 預充電阻充電，時間常數 τ = 200 Ω × 60 µF = 12 ms。約 3τ 後到 95%，SiC 旁路導通，LLC 才開始軟啟動，輸入電流換成負載電流。', ch: [
+      { n: 'V_link DC-link 電壓', v: '0 → 800 V', c: '#ff4d4d', f: x => x < 0.1 ? -0.1 : x < 0.46 ? -0.1 + 0.8 * (1 - Math.exp(-(x - 0.1) / 0.12)) : 0.7 },
+      { n: 'Iin 輸入電流', v: '預充 ≈ 4 A peak', c: '#ffb547', f: x => x < 0.1 ? -0.9 : x < 0.46 ? -0.9 + 0.5 * Math.exp(-(x - 0.1) / 0.12) : -0.9 + 0.75 * clamp((x - 0.5) / 0.18, 0, 1) },
+      { n: 'SiC 旁路', v: '95% 時導通', c: '#5aa9ff', f: x => x < 0.46 ? -0.55 : -0.35 }] },
+    link: { tdiv: '2 µs/div', note: '兩組 LLC 輸入串聯，各分到一半。控制器要把中點一直拉在 400 V；兩組只要功率分配稍有不同，中點就會漂移，其中一組過壓。', ch: [
+      { n: 'V上 上半電容', v: '400 V', c: '#ff8a3d', f: (x, p) => 0.45 + 0.04 * tri(x * 10 - p) },
+      { n: 'V下 下半電容', v: '400 V', c: '#ffd166', f: (x, p) => -0.45 + 0.04 * tri(x * 10 - p + 0.25) }] },
+    llc: { tdiv: '2 µs/div', note: '兩組 LLC 各自看 400 V 輸入，所以能用 650 V GaN。兩組的切換相位錯開 90°，整流後的漣波互相填補。', ch: [
+      { n: 'Ir 上組', v: '', c: '#b48cff', f: (x, p) => 0.45 + 0.36 * Math.sin(TAU * (2.5 * x - p * 0.15)) },
+      { n: 'Ir 下組（落後 90°）', v: '', c: '#5ad1ff', f: (x, p) => -0.45 + 0.36 * Math.sin(TAU * (2.5 * x - p * 0.15) - Math.PI / 2) }] },
+    xfmr: { tdiv: '2 µs/div', note: '輸入串聯後，每顆變壓器的一次側只看到 400 V，匝比和 4.4 kW 機種差不多；不同的是絕緣要依 800 V 設計。', ch: [
+      { n: 'Vpri 一次側（每組）', v: '±400 V', c: '#b48cff', f: (x, p) => 0.45 + 0.36 * sm(2.5 * x - p * 0.15) },
+      { n: 'Vsec 二次側', v: '±52 V', c: '#2fd4b5', f: (x, p) => -0.45 + 0.36 * sm(2.5 * x - p * 0.15) }] },
+    sr: { tdiv: '2 µs/div', note: '關斷中的 SR 要承受約 2 倍輸出電壓加上振鈴，所以 52 V 輸出要用 100–150 V MOSFET。兩組的輸出在這裡並聯。', ch: [
+      { n: 'SR Vds', v: '≈ 2 × 52 V + 振鈴', c: '#ffd166', f: (x, p) => { const f = frac(2.5 * x - p * 0.15); return f < 0.5 ? 0.05 : 0.6 + 0.25 * Math.exp(-(f - 0.5) * 40) * Math.sin((f - 0.5) * 140); } },
+      { n: 'SR 電流（每組）', v: '半正弦', c: '#2fd4b5', f: (x, p) => { const f = frac(2.5 * x - p * 0.15); return -0.9 + 0.72 * (f < 0.5 ? Math.sin(TAU * f) : 0); } }] },
+    out: { tdiv: '5 µs/div', note: '輸出是平穩的 52 V、115 A。兩組交錯讓漣波頻率加倍、幅度變小。', ch: [
+      { n: 'Vout 漣波（AC 耦合放大）', v: '52.0 V', c: '#2fd4b5', f: (x, p) => 0.4 + 0.05 * tri(x * 12 - p) + 0.02 * nz(x + p * 0.003) },
+      { n: 'Iout 輸出電流', v: '≈ 115 A', c: '#5ad1ff', f: (x, p) => -0.45 + 0.012 * nz(x * 0.6 + p * 0.001) }] },
+    bus: { tdiv: '1 ms/div', note: '輸出和 4.4 kW 機種一樣接 52 V 匯流排，多台並聯用下垂均流。不同的是上游：AC 轉 DC 集中在機房端完成，機櫃裡只剩 DC-DC。', ch: [
+      { n: 'Vbus 匯流排', v: '52.0 V', c: '#2fd4b5', f: (x, p) => 0.55 + 0.012 * nz(x + p * 0.002) },
+      { n: 'PSU 1 電流', v: '≈ 115 A', c: '#5ad1ff', f: (x, p) => -0.32 + 0.015 * nz(x * 0.7 + p * 0.001) },
+      { n: 'PSU 2 電流', v: '≈ 114 A', c: '#ffd166', f: (x, p) => -0.4 + 0.015 * nz(x * 0.9 + p * 0.002 + 3) }] },
+  },
+  sticker: { title: 'DC/DC POWER SUPPLY', model: 'MODEL: DCPSU-6K-800V   HOT-SWAP   800V DC RACK', rows: ['DC INPUT: 650-900V ⎓ 10A MAX', 'DC OUTPUT: +52.0V ⎓ 115A', 'MAX OUTPUT POWER: 6000W'] },
+  pcb: {
+    isoX: 4.4, isoLabelZ: 0.3,
+    pours: [[-6.4, -3.45, 4.0, 2.4], [4.9, -3.45, 14.6, 3.45], [-14.6, -3.45, -6.7, 0.1]],
+    traces: [[[[-13.2, -1.75], [-12.1, -0.95], [-10.4, -1.4], [-7.4, -0.6], [-5.5, -0.5], [-4.0, -0.5], [-1.3, -0.1], [1.8, -0.6], [3.4, -0.1]], 0.45], [[[6.8, -0.1], [9.0, -0.6], [12.1, 0.3], [13.2, -0.4], [14.4, -1.1]], 0.8], [[[13.2, 1.3], [14.4, 1.3]], 0.8]],
+    slots: [[4.4, -0.45, 0.35]],
+    parts: [
+      [-12.1,-0.95,1.4,0.6,'F1'],[-12.1,-2.55,1.4,0.6,'F2'],[-12.2,1.55,2.0,1.4,'U1'],
+      [-10.4,-1.4,0.9,2.3,'LF1'],[-8.9,-1.4,0.9,2.3,'LF2'],[-10.0,1.6,0.8,1.5,'CX1'],[-8.9,1.6,0.8,1.5,'CX2'],
+      [-10.2,-3.15,0.8,0.3,'CY1'],[-9.4,-3.15,0.8,0.3,'CY2'],[-7.45,1.3,1.0,2.1,'R1'],[-7.6,-2.0,0.5,0.8,'Q1'],[-7.6,-1.2,0.5,0.8,'Q2'],
+      [-5.5,-1.9,1.4,2.5,'C1'],[-4.0,-1.9,1.4,2.5,'C2'],[-5.5,0.75,1.4,2.5,'C3'],[-4.0,0.75,1.4,2.5,'C4'],
+      [1.8,-2.9,0.9,0.9,'LR1'],[1.8,-1.75,0.6,0.7,'CR1'],[1.8,0.3,0.9,0.9,'LR2'],[1.8,1.45,0.6,0.7,'CR2'],
+      [4.4,-1.65,2.3,2.4,'T1'],[4.4,1.55,2.3,2.4,'T2'],[4.4,-3.3,1.1,0.8,'T3'],[3.3,-3.3,0.5,0.7,'Q11'],[4.4,3.25,0.5,0.8,'U7'],
+      [8.4,-2.0,1.0,1.1,'L3'],[8.4,0.9,1.0,1.1,'L4'],[12.1,0.3,1.1,0.7,'RS1'],
+      [13.2,-1.8,0.8,0.7,'Q31'],[13.2,-0.6,0.8,0.7,'Q32'],[13.2,0.6,0.8,0.7,'Q33'],[13.2,1.8,0.8,0.7,'Q34'],
+    ],
+    circles: [],
+    texts: [['Q3–Q10', -1.8, 3.5, 14], ['PRIMARY · 800V DC HAZARDOUS', -14.2, 3.4, 18], ['SECONDARY · 52V SELV', 9.2, 3.4, 18], ['DCPSU-6K-800V-MB  REV A', -14.4, -3.25, 16], ['MID 400V', -3.25, 1.95, 12], ['+52V', 13.75, -1.3, 14], ['RTN', 13.75, 1.6, 14]],
+    hazards: [[-6.9, 3.2, 12], [3.1, 3.2, 11]],
+  },
+  build() {
+    buildHousing([{ z: -1.75, w: 2.6 }], this.sticker);
+    buildPcb(this.pcb);
+    buildFan();
+    begin('dc_inlet');
+    pbox(1.8, 1.8, 2.6, 0xd9652b, -14.1, -1.75, { r: 0.5 }, 1.1);          // orange HV connector body
+    pbox(0.06, 2.0, 2.8, 0x1b1c1f, -15.15, -1.75, { r: 0.5 }, 1.0);         // bezel
+    pbox(0.05, 1.4, 2.2, 0x0b0b0c, -15.2, -1.75, { r: 0.8 }, 1.3);          // recess
+    for (const z of [-1.05, -2.45]) put(CYL(0.14, 0.5, 16), 0xd0d4da, METAL, -15.0, 2.05, z, 0, 0, Math.PI / 2);
+    put(CYL(0.1, 0.6, 14), 0xd0d4da, METAL, -15.0, 2.5, -1.75, 0, 0, Math.PI / 2);          // PE (longest)
+    for (const z of [-1.5, -2.0]) put(CYL(0.06, 0.28, 10), C.gold, GOLD, -14.88, 1.5, z, 0, 0, Math.PI / 2);   // HVIL (short)
+    wire([[-13.2, 2.3, -1.05], [-12.95, 2.1, -0.95], [-12.85, 1.0, -0.95]], 0xc0392b);
+    wire([[-13.2, 1.8, -2.45], [-12.95, 1.6, -2.55], [-12.85, 1.0, -2.55]], 0x1f2024);
+    wire([[-13.2, 2.5, -1.75], [-13.05, 1.2, -1.75], [-13.0, 0.55, -1.8]], 0x9bc23c);
+    begin('dc_fuse');
+    for (const z of [-0.95, -2.55]) {
+      for (const x of [-12.7, -11.5]) pbox(0.14, 0.42, 0.46, 0xd0d4da, x, z, METAL);
+      put(CYL(0.22, 1.05, 20), 0xe9e4d8, { r: 0.6 }, -12.1, Y0 + 0.45, z, 0, 0, Math.PI / 2);
+      for (const x of [-12.65, -11.55]) put(CYL(0.24, 0.14, 20), 0xd0d4da, METAL, x, Y0 + 0.45, z, 0, 0, Math.PI / 2);
+    }
+    begin('gfd');
+    for (const x of [-13.0, -11.4]) for (const z of [0.95, 2.15]) put(CYL(0.07, 0.3, 10), 0xc9ccd1, METAL, x, Y0 + 0.15, z);
+    pbox(2.0, 0.06, 1.4, 0x1b3d6b, -12.2, 1.55, { r: 0.5 }, Y0 + 0.3);
+    for (let i = 0; i < 6; i++) put(CYL(0.07, 0.3, 10), 0x3a6fb0, { r: 0.5 }, -12.95 + i * 0.3, Y0 + 0.44, 1.05, 0, 0, Math.PI / 2);
+    chip(-11.65, 1.85, 0.4, 0.4, 0.08, Y0 + 0.36);
+    chip(-12.3, 1.85, 0.3, 0.25, 0.08, Y0 + 0.36, 0x8a6a3a);
+    relayLed.B = put(SPH(0.1), 0x334433, { e: 0x000000 }, -12.9, Y0 + 0.45, 1.95);
+    begin('emi');
+    toroid(-10.4, -1.4, 0.7, 0.3, 0x2b2c2f, C.copper, Math.PI * 1.5, Y0 + 1.1, true);
+    toroid(-8.9, -1.4, 0.7, 0.3, 0x2b2c2f, C.copper, Math.PI * 1.5, Y0 + 1.1, true);
+    for (const x of [-10.0, -8.9]) pbox(0.7, 1.0, 1.4, C.yellow, x, 1.6, { r: 0.5 });
+    for (const x of [-10.2, -9.4]) {
+      put(CYL(0.34, 0.12, 22), 0x2f6fd6, { r: 0.45 }, x, Y0 + 0.7, -3.15, Math.PI / 2, 0, 0);
+      for (const dx of [-0.12, 0.12]) pbox(0.04, 0.4, 0.04, 0xb8bcc2, x + dx, -3.15, METAL);
+    }
+    begin('precharge');
+    pbox(0.85, 0.5, 2.0, 0xc9a440, -7.45, 1.3, { m: 0.6, r: 0.35 });
+    for (let i = 0; i < 5; i++) pbox(0.85, 0.08, 0.1, 0xb08d36, -7.45, 0.5 + i * 0.4, { m: 0.6, r: 0.35 }, Y0 + 0.5);
+    for (const z of [0.2, 2.4]) pbox(0.3, 0.06, 0.3, 0xd0d4da, -7.45, z, METAL, Y0 + 0.1);
+    heatsink(-7.3, -1.6, 1.8, 2.0, 0.6, 6);
+    for (const z of [-2.0, -1.2]) to247(-7.635, z, 0.7);
+    relayLed.A = put(SPH(0.1), 0x334433, { e: 0x000000 }, -7.45, Y0 + 0.15, 0.0);
+    begin('dclink');
+    for (const x of [-5.5, -4.0]) for (const z of [-1.9, 0.75]) {
+      pbox(1.3, 2.5, 2.4, 0x2f3b4c, x, z, { r: 0.45 });
+      pbox(1.0, 0.02, 1.9, 0xe9edf2, x, z, { r: 0.8 }, Y0 + 2.5);
+    }
+    pbox(2.9, 0.06, 0.5, C.copper, -4.75, -0.6, COPPER, Y0 + 2.52);
+    for (const dz of [-0.14, 0.14]) chip(-2.95, 2.35 + dz, 0.5, 0.18, 0.1);
+    begin('llc_sw');
+    heatsink(-1.0, -0.1, 6.9, 3.0, 0.75, 13);
+    for (let i = 0; i < 8; i++) {
+      const z = -3.07 + i * 0.85;
+      to247(-1.335, z, 0.75);
+      put(CYL(0.08, 0.02, 12), 0x3ddc84, { r: 0.5 }, -1.57, Y0 + 1.75, z, 0, 0, Math.PI / 2);
+    }
+    begin('resonant');
+    eCore(1.8, -2.9, 0.7, 1.1, 0.8, C.copper);
+    eCore(1.8, 0.3, 0.7, 1.1, 0.8, C.copper);
+    for (const z of [-1.75, 1.45]) pbox(0.5, 0.9, 0.6, C.red, 1.8, z, { r: 0.4 });
+    begin('xfmr');
+    transformer(4.4, -1.65, 1.9, 2.2, 2.6);
+    transformer(4.4, 1.55, 1.9, 2.2, 2.6);
+    begin('sb');
+    pbox(1.0, 0.5, 0.7, 0x161616, 4.4, -3.3, { r: 0.6 });
+    pbox(0.75, 0.45, 0.55, C.ferrite, 4.4, -3.3, { r: 0.5 }, Y0 + 0.5);
+    to247(3.3, -3.3, 0.6);
+    put(CYL(0.22, 0.6, 18), C.navy, { m: 0.25, r: 0.4 }, 5.4, Y0 + 0.3, -3.35);
+    begin('isolator');
+    chip(4.4, 3.25, 0.4, 0.7, 0.14);
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) pbox(0.14, 0.04, 0.05, 0xb8bcc2, 4.4 + s * 0.25, 3.25 - 0.3 + i * 0.12, METAL);
+    begin('sr');
+    for (const zc of [-1.65, 1.55]) {
+      pbox(0.12, 2.2, 2.6, 0x1a4f33, 6.8, zc, { r: 0.55 });
+      pbox(0.22, 0.18, 2.6, C.copper, 6.8, zc, COPPER, Y0 + 2.2);
+      for (const f of [-1, 1]) for (const dz of [-0.8, 0, 0.8]) for (const yy of [0.7, 1.45]) put(BOX(0.1, 0.5, 0.55), C.black, { r: 0.45 }, 6.8 + f * 0.11, Y0 + yy, zc + dz);
+    }
+    begin('outcap');
+    eCore(8.4, -2.0, 0.9, 1.2, 1.0, C.copper);
+    eCore(8.4, 0.9, 0.9, 1.2, 1.0, C.copper);
+    for (const x of [9.65, 10.5]) for (const z of [-2.9, -2.0, -1.1, -0.2, 0.7, 1.6, 2.5]) ecap(x, z, 0.4, 1.4, 0x2a2f38);
+    for (const z of [-2.5, -1.5, -0.5, 0.9, 1.9, 2.9]) polycap(11.25, z, 0.26, 0.75);
+    begin('shunt');
+    for (const x of [11.65, 12.55]) pbox(0.32, 0.04, 0.7, C.copper, x, 0.3, COPPER);
+    for (const x of [11.7, 12.5]) pbox(0.08, 0.36, 0.6, 0xa9a294, x, 0.3, { m: 0.8, r: 0.35 });
+    pbox(0.88, 0.08, 0.6, 0xa9a294, 12.1, 0.3, { m: 0.8, r: 0.35 }, Y0 + 0.34);
+    chip(12.1, -0.75, 0.35, 0.3, 0.08);
+    begin('oring');
+    for (const z of [-1.8, -0.6, 0.6, 1.8]) { chip(13.2, z, 0.7, 0.6, 0.15); pbox(0.24, 0.03, 0.5, 0xc9ccd1, 13.66, z, METAL); }
+    chip(13.2, -2.8, 0.45, 0.45, 0.1);
+    pbox(0.4, 0.3, 0.6, 0xd9772b, 13.2, 2.8, { r: 0.5 });
+    begin('connector');
+    busbarConnector();
+    begin('dsp_pri');
+    pbox(2.4, 1.8, 0.08, 0x163f2c, -4.75, 3.0, { r: 0.55 });
+    chip(-5.15, 3.08, 0.7, 0.08, 0.7, Y0 + 0.75);
+    chip(-4.15, 3.08, 0.35, 0.08, 0.5, Y0 + 0.5);
+    pbox(2.0, 0.12, 0.2, C.black, -4.75, 3.0, { r: 0.6 });
+    begin('dsp_sec');
+    pbox(2.2, 1.6, 0.08, 0x163f2c, 8.4, 3.25, { r: 0.55 });
+    chip(8.0, 3.17, 0.7, 0.08, 0.7, Y0 + 0.6);
+    chip(8.95, 3.17, 0.4, 0.08, 0.3, Y0 + 0.9);
+    chip(8.95, 3.17, 0.4, 0.08, 0.3, Y0 + 0.4);
+    pbox(1.8, 0.12, 0.2, C.black, 8.4, 3.25, { r: 0.6 });
+    chip(12.4, -2.1, 0.4, 0.5, 0.1); // CAN transceiver
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) pbox(0.12, 0.03, 0.05, 0xb8bcc2, 12.4 + s * 0.24, -2.28 + i * 0.12, METAL);
+  },
+  // LEDs: front DC IN / ISO / DC OK; relayLed.A = pre-charge bypass, relayLed.B = insulation monitor
+  leds(s, live) {
+    const g = 0x2bd66a, am = 0xffa621, rd = 0xff3b3b;
+    if (!live) { setLed(leds[0], g); setLed(leds[1], g); setLed(leds[2], g); setLed(relayLed.A, g); setLed(relayLed.B, g); return; }
+    const blink = Math.sin(time * 14) > 0, aux = s.vin > 0 || s.vlink > 100;
+    setLed(leds[0], s.vin >= HV_UV_ON && s.vin <= HV_OV_ON ? g : s.vin > 0 ? am : s.plugged ? rd : 0);
+    setLed(leds[1], !aux ? 0 : s.state === 'fuse' || s.state === 'bal' ? (blink ? rd : 0) : s.fGnd && s.vin > 0 ? am : g);
+    setLed(leds[2], s.out ? (s.state === 'soft' ? (blink ? am : 0) : g) : 0);
+    setLed(relayLed.A, s.bypass ? g : s.state === 'pre' && blink ? am : 0);
+    setLed(relayLed.B, s.vin > 0 ? (s.fGnd ? am : g) : 0);
+  },
+};
+
+/* ================================================================
    MODEL C — Battery Backup Unit (generic, 48 V-class rack, 52 V bus)
    ================================================================ */
 // Li-ion cell open-circuit voltage vs state of charge (NMC-like, illustrative)
@@ -2132,7 +2505,7 @@ const MODEL_R = {
     (rackLeds.srv || []).forEach(m => setLed(m, !rk ? 0x2bd66a : !s.srv ? 0 : s.capped ? 0xffa621 : 0x2bd66a));
   },
 };
-const MODELS = { crps12: MODEL_A, dc52: MODEL_B, bbu: MODEL_C, rack: MODEL_R };
+const MODELS = { crps12: MODEL_A, dc52: MODEL_B, dc800: MODEL_D, bbu: MODEL_C, rack: MODEL_R };
 MODEL_B.tests = true; // the TE bench (test plan) is written for the 4.4 kW / 52 V unit
 
 /* ================= MODEL STATE ================= */
@@ -2400,6 +2773,9 @@ function resetSim() {
   } else if (M.simKind === 'bbu') {
     Object.assign(sim, { feed: { A: true, B: true }, timer: 0, target: null, retTimer: 0, bbuOn: true, bbuActive: false, vbus: 52, vout: 52, srv: true, load: 4400 });
     slog('兩路 AC 正常，ATS 使用 A 路；PSU 供應 52 V 匯流排，BBU 待命');
+  } else if (M.simKind === 'hvdc') {
+    hvInit(sim);
+    slog('800 V 匯流排正常，PSU 運作中：6 kW、52 V 輸出');
   } else if (M.simKind === 'rack') {
     Object.assign(sim, { feed: { A: true, B: true }, lastFeed: { A: true, B: true }, useFeed: 'A', psu: [true, true, true, true, true, true], n: 6, bbuOn: true, soc: 1,
       load: 18, src: 'psu', vbus: 52, srv: true, capped: false, capKW: 0, mixT: 0, psuKW: 18, bbuKW: 0, chg: 0, P: 18, cap: 6 * RK_PSU_KW, red: 'N+1', warned: false });
@@ -2584,9 +2960,145 @@ function tickRack(d) {
   s.out = n > 0; s.sb = true; s.inputOK = ac;
   if (s.t - s.lastRec >= 2) { s.lastRec = s.t; s.buf.push([s.t, s.vbus, n ? (psuKW + chg) / cap * 100 : 0, s.soc * 100]); if (s.buf.length > 1200) s.buf.splice(0, s.buf.length - 1200); }
 }
+/* 800 V DC PSU: time unit is ms (slow motion). Pre-charge through a resistor, SiC bypass, a small film DC-link
+   (hold-up about 1 ms), HVIL-sequenced hot-plug, floating-bus insulation monitoring and ISOP input balancing.
+   Component values and thresholds are illustrative. */
+const HV_C = 60e-6, HV_R = 200, HV_RFAIL = 0.5, HV_EFF = 0.975;
+const HV_UV_OFF = 650, HV_UV_ON = 680, HV_OV_OFF = 950, HV_OV_ON = 920, HV_HALF_TRIP = 470;
+const HV_STATE = { out: ['已拔出', ''], off: ['待機（沒有輸入）', 'badc'], pre: ['預充電中', 'warn'], soft: ['LLC 軟啟動', 'warn'], run: ['運作中', 'good'],
+  uv: ['欠壓保護（等待輸入）', 'badc'], ov: ['過壓保護', 'badc'], fuse: ['保險絲熔斷', 'badc'], bal: ['均壓失效保護', 'badc'] };
+function hvInit(s) {
+  Object.assign(s, { bus: true, plugged: true, vset: 800, vin: 800, vlink: 800, imb: 0, iin: 0, bypass: true, out: true, vout: 52, state: 'run', timer: 0,
+    load: 6000, fPre: false, fHvil: false, fGnd: false, fBal: false, blipT: 0, lostAt: null, unplugAt: null, active: false, gfWarned: false, inputOK: true, sb: true, pwok: true });
+}
+function hvStop(s, state, msg) {
+  if (s.out && s.lostAt != null && state !== 'bal') msg += `（輸入中斷後撐了 ${(s.t - s.lostAt).toFixed(2)} ms）`;
+  s.out = false; s.bypass = false; s.state = state; s.lostAt = null; slog(msg);
+}
+function tickHV(d) {
+  const s = sim; s.t += d;
+  if (s.blipT > 0) { s.blipT -= d; if (s.blipT <= 0) { s.blipT = 0; s.bus = true; slog('800 V 匯流排恢復供電'); } }
+  s.vin = s.plugged && s.bus ? s.vset : 0;                       // on the connector
+  const vf = s.state === 'fuse' ? 0 : s.vin;                       // after the fuses
+  // DC-link: charged through the pre-charge resistor (or the closed bypass), drained by the LLC and the aux supply
+  const pin = s.out ? (s.state === 'soft' ? 0.3 : 1) * s.load / HV_EFF : s.vlink > 100 ? 12 : 0;
+  const iload = s.vlink > 50 ? pin / s.vlink : 0;
+  const R = s.bypass ? 0.05 : s.fPre ? HV_RFAIL : HV_R;
+  let iin = 0;
+  if (vf > 0 && s.bypass) { s.vlink = vf - iload * R; iin = iload; }     // bypass closed: the link follows the bus
+  else if (vf > 0 && vf > s.vlink - iload * R) {
+    const tau = R * HV_C * 1000, v0 = s.vlink, tgt = vf - iload * R;
+    s.vlink = tgt + (v0 - tgt) * Math.exp(-d / tau);
+    iin = Math.max(0, (vf - (v0 + s.vlink) / 2) / R);
+    if (iin > 300) {
+      s.state = 'fuse'; s.out = false; s.bypass = false; s.lostAt = null;
+      slog(`沒有預充電：800 V 直接灌進 DC-link 電容，湧入電流約 ${Math.round(vf / HV_RFAIL)} A，正負極保險絲熔斷 ✗`);
+      flashes.dc_fuse = { color: new THREE.Color('#ff4d5e'), until: time + 2.5 }; flashes.precharge = { color: new THREE.Color('#ff4d5e'), until: time + 2.5 };
+    }
+  } else {
+    // no input: the load drains the link; once the PSU knows it was unplugged (HVIL) it discharges actively
+    const bleed = !s.plugged ? (s.active ? 25 : 4000) : 400;
+    s.vlink = Math.max(0, s.vlink - iload / HV_C * d / 1000);
+    s.vlink *= Math.exp(-d / bleed);
+  }
+  s.iin = iin;
+  if (s.plugged === false && s.unplugAt != null && s.vlink < 60) { slog(`DC-link 放電到 60 V 以下（拔出後 ${(s.t - s.unplugAt).toFixed(1)} ms），連接器針腳已經安全`); s.unplugAt = null; }
+  // input lost while running: count the hold-up time
+  if (s.out && vf === 0 && s.lostAt == null) { s.lostAt = s.t; slog('輸入中斷：只剩 DC-link 薄膜電容撐住 LLC'); }
+  if (s.out && vf > 0 && s.lostAt != null) { slog(`輸入恢復：DC-link 撐過了 ${(s.t - s.lostAt).toFixed(2)} ms 的中斷，輸出沒有中斷 ✓`); s.lostAt = null; }
+  // ISOP balance: the controller keeps the mid-point at half; without it the halves drift apart under load
+  const tgtImb = s.fBal && s.out ? 0.16 * s.vlink : 0;
+  s.imb += (tgtImb - s.imb) * (1 - Math.exp(-d / (s.fBal ? 15 : 2)));
+  const vtop = s.vlink / 2 + s.imb;
+  // state machine
+  switch (s.state) {
+    case 'out': if (s.plugged) s.state = 'off'; break;
+    case 'off': case 'uv': case 'ov':
+      if (vf > 0 && !s.bypass) {
+        if (s.state === 'off' && s.vlink < 0.95 * vf) { s.state = 'pre'; slog(`偵測到 ${vf} V 輸入：經 ${HV_R} Ω 預充電阻為 DC-link 充電（τ = ${(HV_R * HV_C * 1000).toFixed(0)} ms）`); }
+        else if (vf < HV_UV_ON) { if (s.state !== 'uv') { s.state = 'uv'; slog(`輸入只有 ${vf} V，低於 ${HV_UV_ON} V 啟動門檻，LLC 不啟動`); } }
+        else if (vf > HV_OV_ON) { if (s.state !== 'ov') { s.state = 'ov'; slog(`輸入 ${vf} V 超過 ${HV_OV_ON} V，過壓保護，LLC 不啟動`); } }
+        else if (s.vlink >= 0.95 * vf) { s.bypass = true; s.state = 'soft'; s.timer = 4; slog(`DC-link 到 ${Math.min(s.vlink, vf).toFixed(0)} V（${Math.min(100, s.vlink / vf * 100).toFixed(0)}%）：SiC 旁路導通，預充電阻退出，LLC 軟啟動`); }
+        else s.state = 'pre';
+      }
+      break;
+    case 'pre':
+      if (vf === 0) { s.state = 'off'; slog('預充電中輸入消失，停止'); }
+      else if (s.vlink >= 0.95 * vf) s.state = 'off';      // the 'off' branch decides: start, UV or OV
+      break;
+    case 'soft': case 'run':
+      if (s.state === 'soft') { s.out = true; s.timer -= d; if (s.timer <= 0) { s.state = 'run'; slog('52 V 輸出建立，PSU 開始供電 ✓'); } }
+      if (s.vlink < HV_UV_OFF) hvStop(s, vf > 0 ? 'uv' : 'off', `DC-link 跌破 ${HV_UV_OFF} V：欠壓保護，LLC 停止、SiC 旁路關斷`);
+      else if (s.vlink > HV_OV_OFF) hvStop(s, 'ov', `輸入超過 ${HV_OV_OFF} V：過壓保護，LLC 停止（每組會看到 ${(s.vlink / 2).toFixed(0)} V，接近 650 V GaN 的安全裕度）`);
+      else if (vtop > HV_HALF_TRIP) {
+        hvStop(s, 'bal', `均壓失效：上半電容到 ${vtop.toFixed(0)} V、下半只剩 ${(s.vlink - vtop).toFixed(0)} V，超過 ${HV_HALF_TRIP} V 保護門檻，PSU 關機 ✗`);
+        flashes.dclink = { color: new THREE.Color('#ff4d5e'), until: time + 2.5 };
+      }
+      break;
+    case 'bal': if (!s.fBal) { s.state = 'off'; slog('均壓控制恢復，重新啟動'); } break;
+  }
+  if (!s.out) s.imb *= Math.exp(-d / 5);
+  s.vout += ((s.out ? (s.state === 'soft' ? 52 * clamp(1 - s.timer / 4, 0, 1) : 52.2 - 0.4 * s.load / 6000) : 0) - s.vout) * Math.min(1, d * 1.5);
+  s.inputOK = vf > 0; s.sb = s.vin > 0 || s.vlink > 100; s.pwok = s.out;
+  if (s.fGnd && s.vin > 0 && !s.gfWarned) { s.gfWarned = true; slog('絕緣監測：正極對地絕緣降到 30 kΩ（低於 100 kΩ 告警門檻）。浮接系統的第一個接地故障不會短路，PSU 照常供電，但已經發出告警'); }
+  if (!s.fGnd) s.gfWarned = false;
+  if (s.t - s.lastRec >= 0.1) { s.lastRec = s.t; s.buf.push([s.t, s.vin, s.vlink, Math.min(iin > 0 ? iin : 0, 20), s.vout, s.bypass ? 1 : 0]); if (s.buf.length > 2300) s.buf.splice(0, s.buf.length - 2300); }
+}
+function hvPlug() {
+  const s = sim;
+  if (!s.plugged) { s.plugged = true; s.unplugAt = null; slog('插入 PSU：PE 針先接觸，電源針接上，HVIL 最後接通'); return; }
+  s.plugged = false; s.unplugAt = s.t; s.lostAt = null;
+  const I = s.out ? s.load / HV_EFF / Math.max(s.vlink, 1) : 0;
+  if (s.fHvil) {
+    s.active = false;
+    if (I > 0.5) {
+      slog(`HVIL 失效：電源針在 ${I.toFixed(1)} A、${s.vset} V 下直接分開，產生直流電弧。直流沒有過零點，電弧不會自己熄滅，針腳被燒蝕 ✗`);
+      flashes.dc_inlet = { color: new THREE.Color('#ff4d5e'), until: time + 3 };
+    } else slog('拔出 PSU（沒有負載電流，沒有電弧）');
+    slog('HVIL 失效，PSU 不知道已經被拔出，不會主動放電：連接器針腳上的殘壓只能靠電阻慢慢放掉');
+    // the LLC keeps running on the DC-link until undervoltage, as if the input had failed
+    if (s.out) s.lostAt = s.t;
+  } else {
+    s.active = true;
+    if (s.out) { s.out = false; s.bypass = false; s.state = 'out'; slog(`HVIL 先斷：PSU 在電源針分開前約 1 ms 停止 LLC、關斷 SiC 旁路；電源針分開時電流 ≈ 0 A，沒有電弧 ✓（原本 ${I.toFixed(1)} A）`); }
+    else { s.state = 'out'; slog('拔出 PSU（沒有負載電流，沒有電弧）'); }
+    slog('HVIL 斷開：Primary MCU 啟動主動放電，讓連接器針腳上的殘壓快速降下來');
+  }
+  if (!s.fHvil) s.state = 'out';
+}
+function hvPanelHTML() {
+  const s = sim, fb = (id, on, t) => `<button class="btn ${on ? 'primary' : ''}" id="${id}">${t}${on ? ' · 開' : ''}</button>`;
+  return `<div><h3>直流供電模擬</h3><p class="lead">PSU 接在 800 V 直流匯流排上。插拔 PSU、切斷或調整 800 V、打開故障注入，看預充電、HVIL、絕緣監測和輸入均壓怎麼運作。畫面以慢動作播放。</p></div>
+    <div class="feeds">
+      <button class="feed ${s.bus ? '' : 'off'}" id="busTgl"><b>800 V 匯流排</b><span>${s.bus ? '有電' : '斷電'}</span><small>點一下切換</small></button>
+      <button class="feed ${s.plugged ? '' : 'off'}" id="plugTgl"><b>PSU</b><span>${s.plugged ? '已插入' : '已拔出'}</span><small>點一下插拔</small></button>
+    </div>
+    <div><p class="chain-t">故障注入</p><div class="scn">${fb('fPre', s.fPre, '預充電旁路短路')}${fb('fHvil', s.fHvil, 'HVIL 針腳失效')}${fb('fGnd', s.fGnd, '正極對地故障')}${fb('fBal', s.fBal, '均壓控制失效')}</div></div>
+    <div class="scn"><button class="btn" id="scBlip">800 V 中斷 3 ms</button><button class="btn" id="scReset">全部恢復</button></div>
+    <dl class="readouts">
+      <div><dt>PSU 狀態</dt><dd id="ro1">–</dd></div><div><dt>輸入電壓</dt><dd id="ro2">–</dd></div>
+      <div><dt>DC-link</dt><dd id="ro3">–</dd></div><div><dt>上半 / 下半</dt><dd id="ro4">–</dd></div>
+      <div><dt>輸入電流</dt><dd id="ro5">–</dd></div><div><dt>SiC 旁路</dt><dd id="ro6">–</dd></div>
+      <div><dt>52 V 輸出</dt><dd id="ro7">–</dd></div><div><dt>保持時間（目前負載）</dt><dd id="ro8">–</dd></div>
+      <div><dt>對地絕緣 R+ / R−</dt><dd id="ro9">–</dd></div><div><dt>對地電壓 + / −</dt><dd id="ro10">–</dd></div>
+    </dl>
+    <label class="field"><span class="row"><span>800 V 匯流排電壓</span><output id="vinOut" class="mono">${s.vset} V</output></span><input type="range" id="vin" min="600" max="1000" step="10" value="${s.vset}"></label>
+    <label class="field"><span class="row"><span>負載</span><output id="loadOut" class="mono">${s.load} W</output></span><input type="range" id="load" min="600" max="6000" step="200" value="${s.load}"></label>
+    ${speedSelect()}
+    <p class="note"><b>試試看：</b>① 拔出再插回 PSU，看 DC-link 怎麼經預充電阻爬升，到 95% 才導通旁路。② 打開「預充電旁路短路」再插入：保險絲熔斷。③ 打開「HVIL 針腳失效」再帶載拔出：直流電弧，而且不會主動放電。④ 按「800 V 中斷 3 ms」：滿載撐不過，把負載降到 1.5 kW 再試。⑤ 打開「均壓控制失效」：上半電容一路上升到保護門檻。⑥ 把電壓拉到 640 V 以下或 960 V 以上。數值都是示意值。</p>
+    <div><p class="chain-t">事件紀錄</p><ol id="log"></ol></div>`;
+}
+const HV_FAULTS = { fPre: '預充電旁路短路', fHvil: 'HVIL 針腳失效', fGnd: '正極對地故障', fBal: '均壓控制失效' };
+function hvReset() {
+  const s = sim;
+  Object.assign(s, { fPre: false, fHvil: false, fGnd: false, fBal: false, bus: true, blipT: 0, vset: 800 });
+  if (!s.plugged) { s.plugged = true; s.unplugAt = null; }
+  if (s.state === 'fuse') { s.state = 'off'; slog('更換正負極保險絲'); }
+  slog('全部恢復：800 V 有電、PSU 插入、故障清除');
+}
 function simStep(dt) {
   if (M.simKind === 'bat' || M.simKind === 'rack') { const tk = M.simKind === 'bat' ? tickBat : tickRack; let s = dt * sim.speed; while (s > 0) { const d = Math.min(1, s); s -= d; tk(d); } return; }
-  const tick = M.simKind === 'ats' ? tickATS : tickBBU; let ms = dt * 1000 * sim.slow; while (ms > 0) { const d = Math.min(0.05, ms); ms -= d; tick(d); } }
+  const tick = M.simKind === 'ats' ? tickATS : M.simKind === 'hvdc' ? tickHV : tickBBU; let ms = dt * 1000 * sim.slow; while (ms > 0) { const d = Math.min(0.05, ms); ms -= d; tick(d); } }
 
 /* ================= FW UPDATE over CAN =================
    Illustrative bootloader flow modelled on UDS (ISO 14229) services carried by ISO-TP (ISO 15765-2):
@@ -3107,7 +3619,7 @@ function renderPanel() {
       <div class="legend">${M.legend.map(([c, t]) => `<span><i class="dot" style="background:${c}"></i>${t}</span>`).join('')}</div>
       <label class="field"><span class="row"><span>粒子速度</span></span><input type="range" id="spd" min="1" max="20" value="${flowSpeed}"></label>`;
   } else if (mode === 'ats') {
-    h += M.simKind === 'ats' ? atsPanelHTML() : M.simKind === 'bbu' ? bbuPanelHTML() : M.simKind === 'rack' ? rackPanelHTML() : batPanelHTML();
+    h += M.simKind === 'ats' ? atsPanelHTML() : M.simKind === 'bbu' ? bbuPanelHTML() : M.simKind === 'rack' ? rackPanelHTML() : M.simKind === 'hvdc' ? hvPanelHTML() : batPanelHTML();
   } else if (mode === 'fw') {
     h += fwPanelHTML();
   } else if (mode === 'quiz') {
@@ -3249,8 +3761,12 @@ panelBody.addEventListener('click', e => {
     case 'tourBtn': selectComp(DEFS[0].id); toast('用卡片下方的「下一個 ▶」沿著能量路徑往後走'); break;
     case 'feedA': case 'feedB': { const k = t.id.slice(-1); sim.feed[k] = !sim.feed[k]; slog(`手動將 Feed ${k} ${sim.feed[k] ? '恢復供電' : '斷電'}`); renderPanel(); break; }
     case 'scBoth': sim.feed.A = false; sim.feed.B = false; slog('情境：兩路同時斷電'); renderPanel(); break;
-    case 'scReset': sim.feed.A = true; sim.feed.B = true; if (M.simKind === 'rack') { sim.psu.fill(true); sim.bbuOn = true; slog('全部恢復：兩路 AC、6 台 PSU、BBU'); } else slog('兩路恢復供電'); renderPanel(); break;
+    case 'scReset': if (M.simKind === 'hvdc') { hvReset(); renderPanel(); break; } sim.feed.A = true; sim.feed.B = true; if (M.simKind === 'rack') { sim.psu.fill(true); sim.bbuOn = true; slog('全部恢復：兩路 AC、6 台 PSU、BBU'); } else slog('兩路恢復供電'); renderPanel(); break;
     case 'scPull2': sim.psu[4] = sim.psu[5] = false; slog('情境：拔掉 PSU5、PSU6'); renderPanel(); break;
+    case 'busTgl': sim.bus = !sim.bus; sim.blipT = 0; slog(sim.bus ? '800 V 匯流排恢復供電' : '手動切斷 800 V 匯流排'); renderPanel(); break;
+    case 'plugTgl': hvPlug(); renderPanel(); break;
+    case 'fPre': case 'fHvil': case 'fGnd': case 'fBal': sim[t.id] = !sim[t.id]; slog(`故障注入：${HV_FAULTS[t.id]} ${sim[t.id] ? '開啟' : '關閉'}`); renderPanel(); break;
+    case 'scBlip': if (sim.bus) { sim.bus = false; sim.blipT = 3; slog(`情境：800 V 匯流排中斷 3 ms（負載 ${sim.load} W）`); renderPanel(); } break;
     case 'bbuTgl': sim.bbuOn = !sim.bbuOn; slog(sim.bbuOn ? '裝上機櫃 BBU' : '移除機櫃 BBU'); renderPanel(); break;
     case 'batAc': sim.feed.A = !sim.feed.A; slog(sim.feed.A ? '手動恢復機櫃 AC' : '手動切斷機櫃 AC'); renderPanel(); break;
     case 'soc100': Object.assign(sim, { soc: 1, full: true, cv: false, cut: false }); slog('電量設為 100%'); break;
@@ -3275,6 +3791,7 @@ panelBody.addEventListener('input', e => {
   if (e.target.id === 'spd') flowSpeed = +e.target.value;
   if (e.target.id === 'load') { sim.load = +e.target.value; const o = $('#loadOut'); if (o) o.textContent = sim.load + ' W'; }
   if (e.target.id === 'rload') { sim.load = +e.target.value; const o = $('#loadOut'); if (o) o.textContent = sim.load.toFixed(1) + ' kW'; }
+  if (e.target.id === 'vin') { sim.vset = +e.target.value; const o = $('#vinOut'); if (o) o.textContent = sim.vset + ' V'; }
 });
 panelBody.addEventListener('change', e => {
   const id = e.target.id;
@@ -3307,6 +3824,23 @@ function updateSimUI(force) {
     set('ro4', s.out ? s.vout.toFixed(1) + ' V' : s.vout.toFixed(1) + ' V 關閉', s.out ? 'good' : 'badc');
     set('ro5', s.pwok ? 'HIGH 正常' : 'LOW 警告', s.pwok ? 'good' : 'badc');
     set('ro6', s.sb ? '12.0 V' : '0 V', s.sb ? 'good' : 'badc');
+  } else if (M.simKind === 'hvdc') {
+    const st = !s.plugged && !s.out ? HV_STATE.out : HV_STATE[s.state];
+    for (const [id, on, t1, t0] of [['busTgl', s.bus, '有電', '斷電'], ['plugTgl', s.plugged, '已插入', '已拔出']]) { const e = document.getElementById(id); if (e) { e.classList.toggle('off', !on); e.querySelector('span').textContent = on ? t1 : t0; } }
+    set('ro1', st[0], st[1]);
+    set('ro2', s.plugged ? (s.bus ? `${s.vin} V` : '0 V（匯流排斷電）') : `已拔出 · 針腳殘壓 ${s.vlink.toFixed(0)} V`,
+      s.plugged ? (s.vin >= HV_UV_ON && s.vin <= HV_OV_ON ? 'good' : s.vin > 0 ? 'warn' : 'badc') : s.vlink > 60 ? 'badc' : 'good');
+    set('ro3', s.vlink.toFixed(0) + ' V', s.vlink >= HV_UV_OFF ? 'good' : s.vlink > 60 ? 'warn' : '');
+    const vt = s.vlink / 2 + s.imb, vb = s.vlink / 2 - s.imb, mx = Math.max(vt, vb);
+    set('ro4', `${vt.toFixed(0)} / ${vb.toFixed(0)} V`, mx > 450 ? 'badc' : mx > 415 ? 'warn' : s.vlink > 60 ? 'good' : '');
+    set('ro5', s.iin >= 10 ? s.iin.toFixed(0) + ' A' : s.iin.toFixed(2) + ' A', s.iin > 20 ? 'badc' : '');
+    set('ro6', s.bypass ? '導通（電阻已旁路）' : s.state === 'pre' ? '開路 · 經預充電阻充電' : '開路', s.bypass ? 'good' : s.state === 'pre' ? 'warn' : '');
+    set('ro7', s.out ? `${s.vout.toFixed(1)} V · ${(s.load / 52).toFixed(0)} A` : '關閉', s.out ? (s.state === 'run' ? 'good' : 'warn') : 'badc');
+    const hu = s.vlink > HV_UV_OFF ? 0.5 * HV_C * (s.vlink * s.vlink - HV_UV_OFF * HV_UV_OFF) / (s.load / HV_EFF) * 1000 : 0;
+    set('ro8', hu > 0 ? `≈ ${hu.toFixed(1)} ms` : '—', hu > 3 ? 'good' : hu > 0 ? 'warn' : '');
+    const rp = s.fGnd ? 30e3 : 10e6, rn = 10e6, vp = s.vin * rp / (rp + rn);
+    set('ro9', s.vin > 0 ? (s.fGnd ? '30 kΩ ⚠ / 10 MΩ' : '10 MΩ / 10 MΩ') : '—', s.vin > 0 ? (s.fGnd ? 'warn' : 'good') : '');
+    set('ro10', s.vin > 0 ? `+${vp.toFixed(0)} / −${(s.vin - vp).toFixed(0)} V` : '—', s.vin > 0 && s.fGnd ? 'warn' : '');
   } else if (M.simKind === 'rack') {
     set('ro1', RACK_SRC[s.src], s.src === 'psu' ? 'good' : s.src === 'none' ? 'badc' : 'warn');
     set('ro2', s.feed.A && s.feed.B ? 'A + B 兩路' : s.feed.A || s.feed.B ? `只有 ${s.feed.A ? 'A' : 'B'} 路` : '兩路都斷', s.feed.A && s.feed.B ? 'good' : s.feed.A || s.feed.B ? 'warn' : 'badc');
@@ -5314,6 +5848,10 @@ const STRIP = {
     lines: [[0, 50, 'rgba(90,169,255,.6)', '50 V'], [1, 100, 'rgba(255,77,94,.7)', '100%'], [2, 20, 'rgba(255,181,71,.6)', '20%']], dig: null,
     legend: [['匯流排電壓', '#2fd4b5'], ['每台 PSU 負載率', '#ff6b3d'], ['BBU 電量', '#8bd17c']],
     note: '拔掉 PSU 時，其他 PSU 的負載率往上跳；超過 100%（紅線）的部分由 BBU 補上。AC 全斷時匯流排降到 50 V（藍線），BBU 電量開始下降。' },
+  hvdc: { lanes: [['V_link DC-link', 2, 0, 1000, '#ff4d4d', 0, 'V'], ['Iin 輸入電流', 3, 0, 20, '#ffb547', 1, 'A'], ['52 V 輸出', 4, 0, 60, '#2fd4b5', 1, 'V']],
+    lines: [[0, 650, 'rgba(255,77,94,.75)', '650 V 欠壓']], dig: [5, 1, 18.5, 15.5, '#5aa9ff'],
+    legend: [['DC-link 電壓', '#ff4d4d'], ['輸入電流（刻度到 20 A）', '#ffb547'], ['52 V 輸出', '#2fd4b5'], ['SiC 旁路導通', '#5aa9ff']],
+    note: '插入後 DC-link 經預充電阻慢慢爬升，到 95% 時 SiC 旁路導通（藍線跳高），LLC 才啟動。800 V 中斷時 DC-link 很快跌破 650 V（紅線），PSU 內的薄膜電容只撐約 1 ms。' },
   ats: { lanes: [['Vin', 1, -360, 360, '#ffb547'], ['Vbulk', 2, 0, 450, '#ff4d4d', 0], ['12V / PWOK', 3, 0, 14, '#2fd4b5', 1]], lines: [[1, 300, 'rgba(255,77,94,.75)', '300 V'], [1, 320, 'rgba(90,169,255,.6)', '']], dig: [4, 2, 5.5, 1, '#5aa9ff'],
     legend: [['Vin（ATS 之後）', '#ffb547'], ['Vbulk', '#ff4d4d'], ['12 V 輸出', '#2fd4b5'], ['PWOK', '#5aa9ff']],
     note: '紅色虛線是 300 V：Bulk 低於它，LLC 就無法維持輸出。藍色虛線 320 V 是 PWOK 預警線，PWOK 會比輸出先掉，讓伺服器有時間反應。' },
@@ -5523,6 +6061,7 @@ function updateParticles(dt) {
   const dir = bat ? (live ? (sim.mode === 'dsg' ? 1 : sim.mode === 'chg' ? -1 : 0) : flowDir) : 1;
   let upOK = !live || bat || sim.inputOK, dnOK = !live || bat || sim.out;
   if (rack) { upOK = live ? sim.psuKW + sim.chg > 0.05 : flowStage !== 7; dnOK = live ? sim.srv : true; }
+  if (M.simKind === 'hvdc') { upOK = !live || (sim.inputOK && (sim.state === 'pre' || sim.bypass)); dnOK = !live || sim.out; }
   const adv = flowSpeed * dt / main.total * (live ? 0.8 : 1) * (dir < 0 ? 0.45 : 1) * dir;
   for (let k = 0; k < NMAIN; k++) {
     let u = mainU[k] + adv; if (u >= 1) u -= 1; if (u < 0) u += 1; mainU[k] = u;
@@ -5537,9 +6076,10 @@ function updateParticles(dt) {
   }
   mainPts.geometry.attributes.position.needsUpdate = true; mainPts.geometry.attributes.color.needsUpdate = true;
   for (const f in feedCurves) {
-    let on = live ? (sim.inputOK && sim.sel === f) : f === 'A', lit = live ? sim.feed[f] : true, rev = false;
+    let on = live ? (sim.inputOK && sim.sel === f) : f === 'A', lit = live ? !!(sim.feed && sim.feed[f]) : true, rev = false;
     if (rack && f === 'BBU') { on = live ? sim.bbuKW > 0.01 || sim.chg > 0 : flowStage === 7; rev = live && sim.bbuKW <= 0.01; lit = live ? sim.bbuOn : true; }
     else if (rack) on = live ? sim.n > 0 && sim.useFeed === f : flowStage !== 7 && f === 'A';
+    else if (M.simKind === 'hvdc') { on = upOK; lit = live ? sim.vin > 0 : true; }
     feedTubes[f].material.opacity = lit ? 0.45 : 0.08;
     const pa = feedPts[f].geometry.attributes.position.array, ca = feedPts[f].geometry.attributes.color.array, cv = feedCurves[f], fc = stageCol[(M.feedStage || {})[f] || 0];
     for (let k = 0; k < NFEED; k++) {
@@ -5572,6 +6112,21 @@ function updateLiveLabels() {
       const e = socLabel.element;
       e.textContent = `BBU ${(sim.soc * 100).toFixed(0)}% · ${!sim.bbuOn ? '已拔出' : sim.bbuKW > 0.01 ? `放電 ${sim.bbuKW.toFixed(1)} kW` : sim.chg > 0 ? `充電 ${sim.chg.toFixed(1)} kW` : '待命'}`;
       e.style.color = !sim.bbuOn ? '#ff4d5e' : sim.soc > 0.5 ? '#3ddc84' : sim.soc > 0.2 ? '#ffb547' : '#ff4d5e';
+      e.style.borderColor = '#2f4a3a';
+    }
+    return;
+  }
+  if (M.simKind === 'hvdc') {
+    const fl = feedLabels.DC;
+    if (fl) {
+      fl.el.textContent = `800 V 匯流排 · ${sim.bus ? sim.vset + ' V' : '斷電'}${sim.plugged ? '' : ' · PSU 已拔出'}`;
+      fl.el.style.color = !sim.bus ? '#ff4d5e' : sim.plugged ? '#3ddc84' : '#e6edf3';
+      fl.el.style.borderColor = sim.bus ? '#2f4a3a' : '#7a2a33';
+    }
+    if (busLabel) {
+      const e = busLabel.element;
+      e.textContent = sim.out ? `52 V 輸出 ${sim.vout.toFixed(1)} V · ${(sim.load / 52).toFixed(0)} A` : `52 V 輸出關閉 · ${(!sim.plugged ? HV_STATE.out : HV_STATE[sim.state])[0]}`;
+      e.style.color = sim.out ? (sim.state === 'run' ? '#3ddc84' : '#ffb547') : '#ff4d5e';
       e.style.borderColor = '#2f4a3a';
     }
     return;
