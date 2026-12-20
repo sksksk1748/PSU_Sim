@@ -383,9 +383,10 @@ body.has-scope #info{max-height:calc(100% - var(--top) - 16px - 250px)}
       </div>
       <ul class="keys touch">
         <li><kbd>單指拖曳</kbd>旋轉</li>
-        <li><kbd>雙指拖曳</kbd>平移</li>
+        <li><kbd>雙指一起拖曳</kbd>平移</li>
         <li><kbd>雙指捏合</kbd>縮放</li>
         <li><kbd>點一下</kbd>查看零件</li>
+        <li style="grid-column:1/-1"><kbd>拇指按住、食指拖曳</kbd>旋轉</li>
       </ul>
       <ul class="keys mouse">
         <li><kbd>左鍵拖曳</kbd>旋轉</li>
@@ -6982,6 +6983,89 @@ renderer.domElement.addEventListener('pointermove', e => {
 renderer.domElement.addEventListener('pointerleave', () => { hoverId = null; tip.hidden = true; });
 controls.addEventListener('start', () => { camTween = null; });
 
+/* ---- two fingers on a tablet ----
+   OrbitControls reads any two fingers as pinch + pan, so a thumb resting on the screen made the index finger zoom and slide the view.
+   Two-finger gestures are handled here instead. If one finger stays put while the other moves, the moving finger turns the model
+   like a one-finger drag; if both move, it is the usual pinch to zoom and two-finger pan. */
+controls.touches.TWO = null;        // OrbitControls leaves two fingers to the code below
+const touchPts = new Map();         // pointerId → { x, y } of every finger on the canvas
+let duo = null;                     // the two-finger gesture in progress
+const turnPend = { t: 0, p: 0 };    // turn still to apply, eased in the way OrbitControls' damping eases a one-finger drag
+const _sph = new THREE.Spherical(), _off = new THREE.Vector3(), _pan = new THREE.Vector3();
+const DUO_START = 10, DUO_REST = 8, DUO_LET_GO = 40;   // px: a gesture starts, a finger counts as resting, a resting finger has moved off
+function duoBegin() {
+  duo = null;
+  if (touchPts.size !== 2) return;
+  const [a, b] = touchPts.keys();
+  duo = { a, b, s: { [a]: { ...touchPts.get(a) }, [b]: { ...touchPts.get(b) } }, mode: null };
+}
+function duoPinchFrom(A, B) {
+  duo.mode = 'pinch';
+  duo.lastD = Math.hypot(A.x - B.x, A.y - B.y);
+  duo.lastM = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+}
+function duoMove() {
+  const { a, b, s } = duo, A = touchPts.get(a), B = touchPts.get(b);
+  if (!duo.mode) {
+    const dA = Math.hypot(A.x - s[a].x, A.y - s[a].y), dB = Math.hypot(B.x - s[b].x, B.y - s[b].y);
+    const big = Math.max(dA, dB), small = Math.min(dA, dB);
+    if (big < DUO_START) return;
+    camTween = null;
+    if (small < DUO_REST && small < big * 0.35) {
+      // one finger rests (the thumb): the other one turns the model, counting the movement since it started
+      duo.mode = 'turn'; duo.hold = dA < dB ? a : b; duo.mover = dA < dB ? b : a;
+      duo.last = { ...s[duo.mover] };
+    } else duoPinchFrom(s[a], s[b]);   // both move: pinch and pan, counting the movement since they started
+  }
+  if (duo.mode === 'turn') {
+    const hs = s[duo.hold], hp = touchPts.get(duo.hold);
+    if (Math.hypot(hp.x - hs.x, hp.y - hs.y) > DUO_LET_GO) { duoPinchFrom(A, B); return; }   // the resting finger moved off: pinch and pan from here
+    const P = touchPts.get(duo.mover), k = 2 * Math.PI * controls.rotateSpeed / (renderer.domElement.clientHeight || 1);
+    turnPend.t += (P.x - duo.last.x) * k; turnPend.p += (P.y - duo.last.y) * k;
+    duo.last = { ...P };
+    return;
+  }
+  // pinch to zoom, move both fingers to pan (the same amounts OrbitControls uses)
+  const D = Math.hypot(A.x - B.x, A.y - B.y), Mx = (A.x + B.x) / 2, My = (A.y + B.y) / 2, h = renderer.domElement.clientHeight || 1;
+  _off.copy(camera.position).sub(controls.target);
+  if (duo.lastD > 0 && D > 0) _off.setLength(clamp(_off.length() * duo.lastD / D, controls.minDistance, controls.maxDistance));
+  const td = _off.length() * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  camera.updateMatrix();
+  controls.target.add(_pan.setFromMatrixColumn(camera.matrix, 0).multiplyScalar(-2 * (Mx - duo.lastM.x) * td / h));
+  controls.target.add(_pan.setFromMatrixColumn(camera.matrix, 1).multiplyScalar(2 * (My - duo.lastM.y) * td / h));
+  camera.position.copy(controls.target).add(_off);
+  duo.lastD = D; duo.lastM = { x: Mx, y: My };
+}
+function turnTick() {
+  if (camTween) { turnPend.t = turnPend.p = 0; return; }
+  const f = controls.enableDamping ? controls.dampingFactor : 1, dt = turnPend.t * f, dp = turnPend.p * f;
+  turnPend.t -= dt; turnPend.p -= dp;
+  if (Math.abs(turnPend.t) < 1e-5 && Math.abs(turnPend.p) < 1e-5) turnPend.t = turnPend.p = 0;
+  _off.copy(camera.position).sub(controls.target);
+  _sph.setFromVector3(_off);
+  _sph.theta -= dt;
+  _sph.phi = clamp(_sph.phi - dp, Math.max(1e-6, controls.minPolarAngle), Math.min(Math.PI - 1e-6, controls.maxPolarAngle));
+  camera.position.copy(controls.target).add(_off.setFromSpherical(_sph));
+}
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  if (e.isPrimary) touchPts.clear();   // the first finger of a new touch: forget any finger whose lift was missed
+  touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  duoBegin();
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  const p = e.pointerType === 'touch' && touchPts.get(e.pointerId);
+  if (!p) return;
+  p.x = e.clientX; p.y = e.clientY;
+  if (duo && (e.pointerId === duo.a || e.pointerId === duo.b)) duoMove();
+});
+const touchGone = e => {
+  if (e.pointerType !== 'touch' || !touchPts.delete(e.pointerId)) return;
+  duoBegin();   // two fingers left (from three): a new gesture; fewer: none, and a lone finger stays still
+};
+renderer.domElement.addEventListener('pointerup', touchGone);
+renderer.domElement.addEventListener('pointercancel', touchGone);
+
 window.addEventListener('keydown', e => {
   if (e.target.matches('input,select,textarea')) return;
   if (e.key === 'Escape' && !info.hidden) closeInfo();
@@ -7258,6 +7342,7 @@ function loop(now) {
   updateHighlights();
   if (flowGroup.visible) updateParticles(dt);
   if (!$('#scope').hidden) drawScope();
+  if (turnPend.t || turnPend.p) turnTick();
   controls.update();
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);
