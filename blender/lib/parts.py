@@ -757,9 +757,15 @@ def shunt(cx, z, text='R0.2m'):
 
 
 # ------------------------------------------------------------------ fan
-def fan(fx, fy, fz, S_=3.4, D=1.0, hub_text='12V DC\n0.95A', cable=True):
+def fan(fx, fy, fz, S_=3.4, D=1.0, hub_text='12V DC\n0.95A', cable=True, scale=1.0, rotor='fanblades'):
     """40 mm-class fan (axis x): two flanges, venturi ring, corner posts, rear motor struts.
-    Rotor (hub + 7 swept, twisted blades) under the 'fanblades' empty at the axis."""
+    Rotor (hub + 7 swept, twisted blades) under the empty named by 'rotor' at the axis.
+    scale shrinks the whole fan about its centre (dc800 has two smaller fans, rotors 'fanblades' and 'fanblades_2')."""
+    if scale != 1.0:
+        unit = sub('fan_unit', (fx, fy, fz))
+        unit.scale = (scale, scale, scale)
+        with under(unit):
+            return fan(0.0, 0.0, 0.0, S_, D, hub_text, cable, 1.0, rotor)
     m = mats()
     mb = MB()
     holes = [circle(1.62, 72)] + [circle(0.12, 16, sz, sy) for sz in (-1.42, 1.42) for sy in (-1.42, 1.42)]
@@ -789,7 +795,7 @@ def fan(fx, fy, fz, S_=3.4, D=1.0, hub_text='12V DC\n0.95A', cable=True):
         mb.sweep(pts, [(-0.035, -0.06), (0.035, -0.06), (0.035, 0.06), (-0.035, 0.06)], up=(1, 0, 0))
     add(mb.mesh('fan_frame', [m['fanplastic']], angle=36), loc=(fx, fy, fz), name='fan_frame')
     # rotor
-    rot = sub('fanblades', (fx, fy, fz))
+    rot = sub(rotor, (fx, fy, fz))
     with under(rot):
         mb = MB()
         mb.mi = 0
@@ -1037,7 +1043,8 @@ def ac_wires(z, dx=0.0):
 
 
 def housing(inlets, led_z=(-0.8, -1.75, -2.7), led_text=('AC A', 'AC B', 'DC OK'), sticker_size=(9, 3.7), sticker_at=(2, 4.383, 0),
-            soc_z=(), soc_y=3.15):
+            soc_z=(), soc_y=3.15, fans=((1.7, 3.4),), led_y=3.65, handle_z=3.15, handle_mat='plastic'):
+    """fans: (z, size) per front fan grille; led_y / handle_z / handle_mat move the LEDs and the handle (dc800 uses two fans)."""
     m = mats()
     # bottom tray with folded side flanges
     mb = MB()
@@ -1046,9 +1053,11 @@ def housing(inlets, led_z=(-0.8, -1.75, -2.7), led_text=('AC A', 'AC B', 'DC OK'
         mb.box(29.0, 0.36, 0.05, (-0.3, 0.17, s * 3.7))
     add(mb.mesh('chassis_tray', [m['steel']], bevel=0.02, seg=2), name='chassis_tray')
     # front panel: honeycomb fan grille, inlet and LED openings
-    holes = honeycomb(1.7, 2.15, 1.56)
+    holes = []
+    for (fz, fs) in fans:
+        holes += honeycomb(fz, 2.15, 1.56 * fs / 3.4)
     holes += [rrect(w + 0.04, 1.8, 0.06, 3, cx=zz, cz=2.0) for (zz, w) in inlets]
-    holes += [rrect(0.34, 0.18, 0.05, 2, cx=zz, cz=3.65) for zz in led_z]
+    holes += [rrect(0.34, 0.18, 0.05, 2, cx=zz, cz=led_y) for zz in led_z]
     holes += [rrect(0.42, 0.16, 0.05, 2, cx=zz, cz=soc_y) for zz in soc_z]
     add(curve_panel('front_panel', rrect(7.5, 4.4, 0.08, 3, cx=0, cz=2.1), holes, 0.12, bevel=0.012, bres=1, plane='zy',
                     c=(-15.0, 0, 0), mats=[m['steel']]), name='front_panel')
@@ -1056,8 +1065,9 @@ def housing(inlets, led_z=(-0.8, -1.75, -2.7), led_text=('AC A', 'AC B', 'DC OK'
         mat = MAT('led_%d' % i, 0x223322, rough=0.2, coat=0.5)
         mb = MB()
         mb.box(0.2, 0.14, 0.3, (0, 0, 0))
-        add(mb.mesh('led_%d' % i, [mat], bevel=0.035, seg=3, bake=True), loc=(-15.07, 3.65, zz), name='led__%d' % i)
-        decal(led_text[i], 0.62, 0.14, (-15.063, 3.36, zz), normal='-x', color='#dfe3e8', name='print')
+        add(mb.mesh('led_%d' % i, [mat], bevel=0.035, seg=3, bake=True), loc=(-15.07, led_y, zz), name='led__%d' % i)
+        if led_text[i]:
+            decal(led_text[i], 0.62, 0.14, (-15.063, led_y - 0.29, zz), normal='-x', color='#dfe3e8', name='print')
     for i, zz in enumerate(soc_z):     # battery gauge LED bar (BBU)
         mat = MAT('socled_%d' % i, 0x223322, rough=0.2, coat=0.5)
         mb = MB()
@@ -1069,17 +1079,18 @@ def housing(inlets, led_z=(-0.8, -1.75, -2.7), led_text=('AC A', 'AC B', 'DC OK'
     # handle
     mb = MB()
     mb.mi = 0
-    path = [(-15.06, 0.9, 3.15), (-15.62, 0.92, 3.15), (-15.97, 1.12, 3.15), (-16.05, 1.6, 3.15), (-16.05, 2.7, 3.15),
-            (-15.97, 3.18, 3.15), (-15.62, 3.38, 3.15), (-15.06, 3.4, 3.15)]
+    hz = handle_z
+    path = [(-15.06, 0.9, hz), (-15.62, 0.92, hz), (-15.97, 1.12, hz), (-16.05, 1.6, hz), (-16.05, 2.7, hz),
+            (-15.97, 3.18, hz), (-15.62, 3.38, hz), (-15.06, 3.4, hz)]
     mb.tube(path, 0.13, seg=18, samples=90)
     for k in range(8):
         yy = 1.68 + k * 0.13
         prof = [(0.132 + 0.022 * math.cos(TAU * i / 10), 0.022 * math.sin(TAU * i / 10)) for i in range(10)]
-        mb.loft_loop(prof, 24, axis='y', c=(-16.05, yy, 3.15))
+        mb.loft_loop(prof, 24, axis='y', c=(-16.05, yy, hz))
     mb.mi = 1
     for yy in (0.9, 3.4):
-        mb.lathe([(0, 0.0), (0.22, 0.0), (0.22, 0.1), (0.2, 0.13), (0, 0.13)], seg=28, axis="-x", c=(-15.06, yy, 3.15))
-    add(mb.mesh('handle', [m['plastic'], m['steel_dark']], angle=40), name='handle')
+        mb.lathe([(0, 0.0), (0.22, 0.0), (0.22, 0.1), (0.2, 0.13), (0, 0.13)], seg=28, axis="-x", c=(-15.06, yy, hz))
+    add(mb.mesh('handle', [m[handle_mat], m['steel_dark']], angle=40), name='handle')
     # green release latch with grip ridges
     mb = MB()
     mb.box(0.5, 0.28, 0.9, (-15.35, 0.35, -3.1))

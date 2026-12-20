@@ -1,10 +1,14 @@
-"""6 kW 800 V DC -> 52 V DC/DC PSU (index.html MODEL_D, key 'dc800').
+"""30 kW 800 V DC -> 50 V DC/DC PSU (index.html MODEL_D, key 'dc800').
 
-Run:  blender -b --factory-startup --python blender/build_dc800.py -- [norender] [noexport] [only=hero,front]
+Run:  blender -b --factory-startup --python blender/build_dc800.py -- [norender] [noexport] [only=hero,rear]
 Writes blender/dc800.blend, models/dc800.glb and blender/renders/dc800_*.jpg.
 Part ids, positions and sizes follow MODEL_D.build() in index.html, so labels, flow paths and
-explode vectors line up. Same chassis as the 4.4 kW unit; the AC front end is replaced by an HV DC inlet
-with HVIL pins, fuses on both poles, an insulation monitor, a pre-charge circuit and a split film DC-link.
+explode vectors line up. Monopolar 800 V in, 50 V / 600 A out, laid out after the OCP 18 kW PSU spec:
+one rear blind-mate connector carries HV+ / HV- / PE, the 50 V blades and the signal pins; the front has
+only two fans, a blue and an amber LED and the handle. 800 V runs along the side wall to the front end
+(fuses on both lines at the connector, EMI, inrush resistors + bypass relay, 1.7 mF electrolytic DC-link),
+then three interleaved LLC stages on 1200 V SiC, three transformers and SR cards, and back out to the rear.
+Teaching model: the layout and values are illustrative, not a real product.
 """
 import bpy, sys, os, math, time
 
@@ -27,104 +31,36 @@ C.reset('dc800')
 m = P.mats()
 C.set_image(m['silk'], os.path.join(HERE, 'textures', 'pcb_dc800.png'))
 C.set_image(m['sticker'], os.path.join(HERE, 'textures', 'sticker_dc800.png'))
-hv_orange = C.MAT('hv_orange', 0xd8622a, rough=0.42, coat=0.2)
-film_case = C.MAT('film_case', 0x2d3948, rough=0.4, coat=0.25)
-film_top = C.MAT('film_epoxy', 0xd9dde2, rough=0.6)
+hv_orange = C.MAT('hv_orange', 0xd9652b, rough=0.42, coat=0.2)
+w_hv_pos = C.MAT('wire_hv_orange', 0xd9652b, rough=0.5, coat=0.3)
+w_hv_neg = C.MAT('wire_hv_brown', 0x7a2e12, rough=0.5, coat=0.3)
 alu_gold = C.MAT('alu_gold', 0xc9a03e, metal=1, rough=0.34)
-res_blue = C.MAT('res_blue', 0x3b6fb3, rough=0.4, coat=0.3)
-res_band = C.MAT('res_band', 0x2a1d14, rough=0.5)
 
 
 # ---------------------------------------------------------------- local part builders
-def hv_inlet(z=-1.75, w=2.6):
-    """800 V DC inlet: orange body, flange and keyed socket; +/- power pins, a longer PE pin, two short HVIL pins."""
+def module_body(name, zc, wz):
+    """Black blind-mate connector body behind the board end (x 14.4..15.5), ribbed top, ears screwed to the board."""
     mb = C.MB()
     mb.mi = 0
-    mb.box(1.5, 1.8, w, (-14.15, 2.0, z))
-    for dz in (-0.7, 0.0, 0.7):                       # moulded ribs on the body
-        mb.box(1.2, 0.06, 0.08, (-14.1, 2.93, z + dz))
-    mb.mi = 1
-    mb.box(0.05, 1.35, w - 0.3, (-14.92, 2.0, z))     # socket floor
-    mb.box(0.24, 0.18, 0.3, (-15.0, 2.55, z + 1.0))   # keying block
-    mb.mi = 2
-    for (yy, dz) in ((2.3, 0.7), (2.3, -0.7), (1.6, 0.0)):   # rear tabs
-        mb.box(0.14, 0.24, 0.05, (-13.34, yy, z + dz))
-    C.add(mb.mesh('hv_inlet_body', [hv_orange, m['plastic_matte'], m['tin']], bevel=0.015, seg=2), name='hv_inlet')
-    fl = C.curve_panel('hv_inlet_flange', C.rrect(w + 0.2, 2.0, 0.12, 4, cx=z, cz=2.0), [C.rrect(w - 0.3, 1.35, 0.14, 4, cx=z, cz=2.0)],
-                       0.06, bevel=0.012, bres=1, plane='zy', c=(-15.15, 0, 0), mats=[hv_orange])
-    C.add(fl, name='hv_inlet_flange')
-    sl = C.curve_panel('hv_inlet_socket', C.rrect(w - 0.22, 1.43, 0.16, 4, cx=z, cz=2.0), [C.rrect(w - 0.3, 1.35, 0.14, 4, cx=z, cz=2.0)],
-                       0.28, plane='zy', c=(-15.04, 0, 0), mats=[m['plastic_matte']])
-    C.add(sl, name='hv_inlet_socket')
-    # pins point out of the PSU (-x). Insert order: PE first (longest), then power, HVIL last (shortest)
-    mb = C.MB()
-    mb.mi = 0
-    for dz in (0.7, -0.7):                             # + / - power pins with an insulating collar
-        mb.lathe([(0, -0.2), (0.14, -0.2), (0.14, 0.12), (0.12, 0.15), (0, 0.16)], seg=28, axis='-x', c=(-14.9, 2.05, z + dz))
-    mb.lathe([(0, -0.26), (0.1, -0.26), (0.1, 0.18), (0.085, 0.21), (0, 0.22)], seg=24, axis='-x', c=(-14.88, 2.5, z))   # PE
-    mb.mi = 1
-    for dz in (0.7, -0.7):
-        mb.lathe([(0.15, 0.0), (0.24, 0.0), (0.24, 0.08), (0.15, 0.08)], seg=28, axis='-x', c=(-14.9, 2.05, z + dz))
-    mb.mi = 2
-    for dz in (0.25, -0.25):                           # HVIL: short gold pins
-        mb.lathe([(0, -0.1), (0.055, -0.1), (0.055, 0.07), (0.04, 0.095), (0, 0.1)], seg=16, axis='-x', c=(-14.9, 1.5, z + dz))
-    C.add(mb.mesh('hv_pins', [m['tin'], m['plastic'], m['gold']], angle=40), name='hv_pins')
-    C.decal('800V DC  20A', w * 0.6, 0.14, (-15.183, 2.86, z), normal='-x', color='#2a1a10', bold=True, name='print')
-    C.decal('+', 0.12, 0.12, (-14.947, 2.36, z + 0.7), normal='-x', color='#c9ced6', name='print')
-    C.decal('-', 0.12, 0.12, (-14.947, 2.36, z - 0.7), normal='-x', color='#c9ced6', name='print')
-    C.decal('HVIL', 0.3, 0.09, (-14.947, 1.38, z), normal='-x', color='#c9ced6', bold=False, name='print')
-    # wires: + (red) and - (black) to the fuse clips, PE (green/yellow) to a chassis stud, HVIL pair to the monitor board
-    mb = C.MB()
-    P.wire(mb, [(-13.32, 2.3, z + 0.7), (-13.1, 2.55, z + 0.75), (-12.85, 2.2, -0.95), (-12.78, 1.2, -0.95), (-12.74, 0.72, -0.95)], 0.07, 0, samples=40)
-    P.wire(mb, [(-13.32, 2.3, z - 0.7), (-13.1, 2.5, z - 0.75), (-12.85, 2.1, -2.55), (-12.78, 1.2, -2.55), (-12.74, 0.72, -2.55)], 0.07, 1, samples=40)
-    P.wire(mb, [(-13.32, 1.6, z), (-13.3, 1.2, z), (-13.45, 0.8, z - 0.2), (-13.6, 0.6, z - 0.2)], 0.06, 2, 3, period=2, samples=30)
-    for k, dz in enumerate((0.25, -0.25)):
-        P.wire(mb, [(-13.32, 1.5, z + dz), (-13.15, 1.45, z + dz), (-13.05, 1.6, -0.3), (-13.0, 1.3, 0.55), (-12.95, Y0 + 0.4, 0.92 + 0.08 * k)],
-               0.03, 4 + k, samples=40)
-    mb.mi = 6
-    mb.cyl(0.075, 0.16, 12, 'x', (-13.62, 0.57, z - 0.2), r2=0.065)
-    mb.lathe([(0.06, 0.0), (0.14, 0.0), (0.14, 0.02), (0.06, 0.02)], seg=24, c=(-13.76, 0.5, z - 0.2))
-    C.add(mb.mesh('hv_wires', [m['w_red'], m['w_black'], m['w_green'], m['w_yellow'], m['w_blue'], m['white'], m['tin']], angle=40),
-          name='hv_wires')
-    P.screw((-13.76, 0.52, z - 0.2), 'y', 0.075)
+    mb.box(1.1, 2.3, wz, (14.95, 0.35 + 1.15, zc))
+    for k in range(1, 5):
+        mb.box(0.9, 0.05, 0.06, (14.95, 2.675, zc - wz / 2 + k * wz / 5))
+    for s in (-1, 1):
+        mb.box(0.5, 0.08, 0.4, (14.2, Y0 + 0.04, zc + s * (wz / 2 - 0.3)))
+    C.add(mb.mesh(name, [m['plastic']], bevel=0.02, seg=2, angle=40), name=name)
+    for s in (-1, 1):
+        P.screw((14.12, Y0 + 0.085, zc + s * (wz / 2 - 0.3)), 'y', 0.07)
 
 
-def axial_res(x, z, y, L=0.2, r=0.06):
-    """Axial high-voltage resistor lying along x with colour bands and bent leads into the board."""
-    def build():
-        mb = C.MB()
-        mb.mi = 0
-        mb.lathe([(0, -L / 2), (r * 0.9, -L / 2), (r, -L / 2 + 0.03), (r, L / 2 - 0.03), (r * 0.9, L / 2), (0, L / 2)], seg=18, axis='x')
-        mb.mi = 1
-        for k, u in enumerate((-0.3, -0.15, 0.0, 0.3)):
-            mb.lathe([(r * 1.01, u * L - 0.012), (r * 1.01, u * L + 0.012)], seg=18, axis='x')
-        mb.mi = 2
-        for s in (-1, 1):
-            mb.tube([(s * L / 2, 0, 0), (s * (L / 2 + 0.06), 0, 0), (s * (L / 2 + 0.08), -0.04, 0), (s * (L / 2 + 0.08), -(y - Y0 - 0.32), 0)],
-                    0.012, seg=6, samples=12)
-        return mb.mesh('axial_res', [res_blue, res_band, m['tin']], angle=40)
-    C.add(C.cached(('axres', L, r, round(y, 3)), build), loc=(x, y, z), name='hv_res')
+def blade(mb, x0, x1, y0, y1, z, t, r=0.1):
+    """Flat connector blade lying in the x-y plane (thickness t along z) with a rounded tip at x1."""
+    poly = [(x0, y0), (x1 - r, y0)] + [(x1 - r + r * math.cos(a), y0 + r + r * math.sin(a)) for a in [-PI / 2 + PI / 2 * k / 4 for k in range(1, 5)]] + \
+           [(x1 - r + r * math.cos(a), y1 - r + r * math.sin(a)) for a in [PI / 2 * k / 4 for k in range(5)]] + [(x0, y1)]
+    mb.prism(poly, t, 'xy', c=(0, 0, z))
 
 
-def film_link(x, z, w=1.3, h=2.5, d=2.4, text='MKP  DC-LINK\n120µF  500V DC'):
-    """Box film capacitor for the DC-link: plastic case, epoxy-filled top, four pins."""
-    def build():
-        mb = C.MB()
-        mb.mi = 0
-        mb.box(w, h - 0.06, d, (0, (h - 0.06) / 2 + 0.02, 0))
-        mb.mi = 1
-        mb.box(w - 0.12, 0.05, d - 0.12, (0, h - 0.035, 0))
-        mb.mi = 2
-        for dx in (-w / 4, w / 4):
-            for dz in (-d / 3, d / 3):
-                mb.cyl(0.05, 0.12, 10, 'y', (dx, -0.02, dz))
-        return mb.mesh('film_link', [film_case, film_top, m['tin']], bevel=0.05, seg=3, angle=40)
-    C.add(C.cached(('film_link', w, h, d), build), loc=(x, Y0, z), name='film_link')
-    C.decal(text, w * 0.8, 0.42, (x, Y0 + h - 0.006, z), normal='y', color='#2d3948', name='print')
-
-
-def precharge_res(x, z, L=2.0, w=0.85, h=0.5, text='200 OHM\n100W'):
-    """Aluminium-housed (gold anodised) power resistor bolted to the board, terminals at both ends."""
+def precharge_res(x, z, L=1.8, w=0.68, h=0.5, text='13R5\n150W'):
+    """Aluminium-housed (gold anodised) power resistor bolted to the board, length along z, terminals at both ends."""
     mb = C.MB()
     mb.mi = 0
     mb.box(w * 0.62, h, L * 0.78, (x, Y0 + h / 2 + 0.04, z))
@@ -145,159 +81,237 @@ def precharge_res(x, z, L=2.0, w=0.85, h=0.5, text='200 OHM\n100W'):
     C.decal(text, w * 0.56, 0.26, (x, Y0 + h + 0.043, z), normal='y', color='#3a2a08', name='print')
 
 
-# ---------------------------------------------------------------- chassis, board, fan
+def busbar(z, path, t=0.3, wz=0.7, r=0.22, name='busbar'):
+    """Bent copper bar: rectangular section (t thick, wz wide along z) swept along a polyline in the x-y plane."""
+    mb = C.MB()
+    pts = P.round_poly([(px, py, z) for (px, py) in path], r, 6)
+    mb.sweep(pts, [(-t / 2, -wz / 2), (t / 2, -wz / 2), (t / 2, wz / 2), (-t / 2, wz / 2)], up=(0, 0, 1))
+    C.add(mb.mesh(name, [m['copper']], bevel=0.015, seg=2, angle=40), name=name)
+
+
+# ---------------------------------------------------------------- chassis, board, fans
 C.part('housing')
-P.housing([(-1.75, 2.6)], led_text=('DC IN', 'ISO', 'DC OK'))
+P.housing([], led_z=(-0.3, 0.3), led_text=('', ''), fans=((-1.85, 2.9), (1.35, 2.9)), led_y=3.95, handle_z=3.3, handle_mat='latch')
 C.part('pcb')
-P.pcb_board(slots=[(4.4, -0.45, 0.35)])
+P.pcb_board(slots=[(3.0, -1.3, -1.0), (3.0, 1.0, 1.3)], mounts=(-13.6, -3.4, 13.8))
 C.part('fan')
-P.fan(-14.5, 2.15, 1.7)
+for fz, rotor in ((-1.85, 'fanblades'), (1.35, 'fanblades_2')):
+    P.fan(-14.5, 2.15, fz, hub_text='12V DC\n2.5A', cable=False, scale=2.9 / 3.4, rotor=rotor)
 log('chassis')
 
-# ---------------------------------------------------------------- 800 V DC input
+# ---------------------------------------------------------------- rear connector, 800 V side
 C.part('dc_inlet')
-hv_inlet()
-
-C.part('dc_fuse')
-for z in (-0.95, -2.55):
-    P.fuse(-12.1, z, Y0 + 0.45, L=1.15, r=0.22, text='20A  1000V DC')
-
-C.part('gfd')
-mb = C.MB()
-mb.prism(C.rrect(2.0, 1.4, 0.1, 3, cx=-12.2, cz=1.55), 0.07, 'xz', c=(0, Y0 + 0.335, 0))
-C.add(mb.mesh('gfd_board', [m['pcb_blue']], bevel=0.01, seg=1), name='gfd_board')
-mb = C.MB()
-for x in (-13.0, -11.4):
-    for z in (0.95, 2.15):
-        mb.cyl(0.07, 0.3, 12, 'y', (x, Y0 + 0.15, z))
-C.add(mb.mesh('gfd_standoffs', [m['tin']], angle=40), name='gfd_standoffs')
-for i in range(6):
-    axial_res(-12.95 + i * 0.3, 1.05, Y0 + 0.44)
-P.ic(-11.65, 1.85, 0.4, 0.4, 0.08, 'soic', 4, 'ADC', y=Y0 + 0.37)
-P.ic(-12.3, 1.85, 0.3, 0.25, 0.08, 'soic', 3, 'ISO', y=Y0 + 0.37)
-P.smd_rows(-11.9, 1.45, 3, 1, kinds='rcr', y=Y0 + 0.37)
-P.dome_led('relayled__B', -12.9, 1.95, Y0 + 0.37, 'relayled_B')
-C.decal('IMD', 0.3, 0.13, (-11.6, Y0 + 0.373, 2.1), normal='y', color='#e6ecf5', name='silk')
-
-C.part('emi')
-for x in (-10.4, -8.9):
-    P.toroid(x, -1.4, Y0 + 1.1, 0.7, 0.3, 'core_emi', ((0.5 * PI, 0.74 * PI), (1.5 * PI, 0.74 * PI)), rw=0.034)
-for x in (-10.0, -8.9):
-    P.xcap(x, 1.6, text='X  1µF\n1000V DC  MKP')
-for x in (-10.2, -9.4):
-    P.ycap(x, -3.15, Y0 + 0.7, text='Y1\n1nF')
-
-C.part('precharge')
-precharge_res(-7.45, 1.3)
-P.heatsink(-7.3, -1.6, 1.8, 2.0, 0.6, 6, name='heatsink_pre')
-for z in (-2.0, -1.2):
-    P.to247(-7.635, z, 0.7, 'SiC\n1200V', dot='#5aa9ff')
-P.dome_led('relayled__A', -7.45, 0.0, Y0, 'relayled_A')
-log('dc input')
-
-# ---------------------------------------------------------------- primary
-C.part('dclink')
-for x in (-5.5, -4.0):
-    for z in (-1.9, 0.75):
-        film_link(x, z)
+module_body('hv_module', -2.45, 2.2)
+C.add(C.curve_panel('hv_shroud', C.rrect(1.5, 1.6, 0.14, 4, cx=-2.75, cz=1.5), [C.rrect(1.3, 1.4, 0.08, 4, cx=-2.75, cz=1.5)],
+                    0.9, bevel=0.015, bres=1, plane='zy', c=(15.95, 0, 0), mats=[hv_orange]), name='hv_shroud')
 mb = C.MB()
 mb.mi = 0
-mb.box(2.9, 0.06, 0.5, (-4.75, Y0 + 2.55, -0.6))       # laminated busbar between the halves (mid-point)
-for x in (-5.5, -4.0):
-    for z in (-1.15, -0.05):
-        mb.cyl(0.07, 0.08, 12, 'y', (x, Y0 + 2.62, z * 0.0 - 0.6 + (0.18 if z > -0.6 else -0.18)))
+mb.box(0.06, 1.36, 1.26, (15.53, 1.5, -2.75))            # moulded insert at the bottom of the shroud
+mb.box(0.36, 0.8, 0.4, (15.68, 1.5, -1.7))               # guide around the PE blade
 mb.mi = 1
-mb.box(2.94, 0.012, 0.54, (-4.75, Y0 + 2.52, -0.6))     # insulation sheet
-C.add(mb.mesh('link_busbar', [m['copper'], m['kapton']], bevel=0.01, seg=1, angle=40), name='link_busbar')
-for dz in (-0.14, 0.14):
-    P.ic(-2.95, 2.35 + dz, 0.5, 0.18, 0.1, 'smc', text='R')
-log('dc-link')
+for z in (-3.05, -2.45):                                 # HV+ / HV- blades, set back from the shroud lip (touch-safe)
+    blade(mb, 15.45, 16.2, 1.05, 1.95, z, 0.1)
+mb.mi = 2
+blade(mb, 15.4, 16.9, 1.2, 1.8, -1.7, 0.12, r=0.12)      # PE: the longest blade, first to make, last to break
+C.add(mb.mesh('hv_blades', [m['plastic_matte'], m['copper'], m['tin']], bevel=0.01, seg=1, angle=40), name='hv_blades')
+C.decal('800V DC', 0.7, 0.16, (15.95, 2.303, -2.75), normal='y', color='#2a1a10', bold=True, name='print')
+C.decal('HV+  HV-  PE', 1.4, 0.13, (14.95, 2.653, -2.45), normal='y', color='#d0d4da', bold=False, name='print')
+# HV+ (orange) and HV- (brown) from the connector tails to the fuse clips, PE (green/yellow) to a chassis stud
+mb = C.MB()
+for z0, z1, mi in ((-2.85, -3.05, 0), (-2.5, -2.3, 1)):
+    P.wire(mb, [(14.4, 1.5, z0), (13.95, 1.42, (z0 + z1) / 2), (13.5, 1.15, z1), (13.15, 0.95, z1), (13.05, 0.82, z1)], 0.075, mi, samples=40)
+P.wire(mb, [(14.4, 1.4, -1.7), (14.1, 1.1, -1.7), (13.95, 0.8, -1.75), (13.9, 0.7, -1.75)], 0.06, 2, 3, period=2, samples=30)
+mb.mi = 4
+for z in (-3.05, -2.3):                                  # crimp lugs on the fuse clips
+    mb.box(0.22, 0.1, 0.24, (12.98, 0.82, z))
+mb.cyl(0.075, 0.18, 12, 'y', (13.9, 0.6, -1.75), r2=0.065)
+mb.lathe([(0.06, 0.0), (0.15, 0.0), (0.15, 0.02), (0.06, 0.02)], seg=24, c=(13.9, Y0 + 0.01, -1.75))
+C.add(mb.mesh('hv_tails', [w_hv_pos, w_hv_neg, m['w_green'], m['w_yellow'], m['tin']], angle=40), name='hv_tails')
+P.screw((13.9, Y0 + 0.03, -1.75), 'y', 0.08)
+
+C.part('dc_fuse')
+for z in (-3.05, -2.3):
+    P.fuse(12.4, z, Y0 + 0.45, L=1.15, r=0.22, text='50A  1000V DC')
+
+# ---------------------------------------------------------------- 800 V cable along the side wall to the front
+C.part('hv_cable')
+mb = C.MB()
+mb.mi = 0
+mb.tube([(11.8, 0.95, -3.05), (11.2, 1.7, -3.3), (10.6, 3.6, -3.42), (9.6, 3.9, -3.42), (-11.3, 3.9, -3.42), (-12.4, 3.55, -3.42),
+         (-13.05, 2.3, -3.3), (-13.4, 1.15, -2.55), (-13.45, 0.9, -2.55)], 0.1, seg=14, samples=220)
+mb.mi = 1
+mb.tube([(11.8, 0.95, -2.3), (11.0, 1.8, -2.9), (10.4, 3.6, -3.16), (9.4, 3.9, -3.16), (-11.1, 3.9, -3.16), (-12.2, 3.5, -3.16),
+         (-12.8, 2.3, -2.9), (-13.4, 1.15, -1.95), (-13.45, 0.9, -1.95)], 0.1, seg=14, samples=220)
+C.add(mb.mesh('hv_cable', [w_hv_pos, w_hv_neg], angle=50), name='hv_cable')
+for x in (7.5, 3.5, -0.5, -4.5, -8.5):                   # cable saddles on wall brackets
+    C.add(C.curve_panel('cable_saddle', C.rrect(0.72, 0.42, 0.08, 3, cx=-3.28, cz=3.9),
+                        [C.circle(0.104, 20, -3.42, 3.9), C.circle(0.104, 20, -3.16, 3.9)], 0.3, bevel=0.012, bres=1,
+                        plane='zy', c=(x, 0, 0), mats=[m['plastic']]), name='cable_saddle')
+    mb = C.MB()
+    mb.box(0.28, 3.75, 0.05, (x, 0.3 + 3.75 / 2, -3.665))
+    mb.box(0.28, 0.05, 0.12, (x, 4.1, -3.62))
+    C.add(mb.mesh('cable_bracket', [m['steel']], bevel=0.008, seg=1), name='cable_bracket')
+mb = C.MB()                                              # screw terminal block at the front end
+mb.mi = 0
+mb.box(0.42, 0.42, 1.0, (-13.45, Y0 + 0.21, -2.25))
+mb.box(0.06, 0.3, 0.06, (-13.45, Y0 + 0.57, -2.25))
+mb.mi = 1
+for z in (-2.55, -1.95):
+    mb.cyl(0.09, 0.03, 16, 'y', (-13.45, Y0 + 0.43, z))
+C.add(mb.mesh('hv_terminal', [hv_orange, m['screw']], bevel=0.02, seg=1, angle=40), name='hv_terminal')
+log('800 V input')
+
+# ---------------------------------------------------------------- front end: EMI, inrush, bias
+C.part('emi')
+for x in (-12.7, -11.2):
+    P.toroid(x, -2.2, Y0 + 1.0, 0.62, 0.27, 'core_emi', ((0.5 * PI, 0.74 * PI), (1.5 * PI, 0.74 * PI)), rw=0.034)
+    P.xcap(x, -0.4, text='X  2µF\n1000V DC  MKP')
+for x in (-10.3, -9.6):
+    P.ycap(x, -3.35, Y0 + 0.62, text='Y1\n1nF')
+
+C.part('precharge')
+for x in (-10.05, -9.15):
+    precharge_res(x, -1.9)
+P.relay(-8.2, -0.4, 1.1, 1.3, 1.4, 'HV RELAY\n1000VDC  50A')
+P.dome_led('relayled__A', -8.2, 0.55, Y0, 'relayled_A')
+P.smd_rows(-8.2, 0.95, 3, 1, kinds='rcr')
+
+C.part('sb')
+P.aux_xfmr(-12.6, 2.3)
+P.to247(-11.6, 2.9, 0.6, 'SiC\n1700V', dot='#5aa9ff')
+P.ecap(-11.4, 1.5, 0.22, 0.6, 'sleeve', '', snap_in=False)
+P.smd_rows(-12.0, 1.45, 2, 2, kinds='rc')
+
+C.part('dsp_pri')
+C.add(P.card(-9.2, 3.05, 2.4, 1.8), loc=(-9.2, Y0, 3.05), name='ctrl_card')
+P.ic(-9.6, 3.01, 0.7, 0.7, 0.08, 'qfp', 10, 'MCU\nPRI', y=Y0 + 1.1, facing='-z')
+P.ic(-8.6, 3.01, 0.35, 0.5, 0.06, 'soic', 4, '', y=Y0 + 0.75, facing='-z')
+for i in range(6):
+    P.smd(-10.2 + i * 0.18, 3.01, 'rc'[i % 2], y=Y0 + 0.42, facing='-z')
+for i in range(3):
+    P.smd(-8.3, 3.01, 'cr'[i % 2], y=Y0 + 1.25 + i * 0.16, facing='-z')
+C.decal('PRI CTRL', 0.7, 0.14, (-8.55, Y0 + 1.62, 3.0085), normal='-z', color='#e6efe8', name='silk')
+log('front end')
+
+# ---------------------------------------------------------------- DC-link and LLC
+C.part('dclink')
+for x in (-6.3, -4.5):
+    for z in (-2.8, -1.4, 0.0, 1.4, 2.8):
+        P.ecap(x, z, 0.66, 2.75, 'sleeve', '500V\n680µF', snap_in=True)
+for z in (-2.1, -0.7, 0.7, 2.1):                         # balancing resistors between the two series halves
+    P.ic(-5.4, z, 0.3, 0.4, 0.1, 'smc', text='')
+P.dome_led('relayled__B', -7.55, 3.35, Y0, 'relayled_B')
 
 C.part('llc_sw')
-P.heatsink(-1.0, -0.1, 6.9, 3.0, 0.75, 13, name='heatsink_llc')
-for i in range(8):
-    P.to247(-1.335, -3.07 + i * 0.85, 0.75, 'GaN\n650V', dot='#3ddc84')
+for xs in (-2.4, -0.75):
+    P.heatsink(xs, 0.0, 6.9, 2.6, 0.85, 14, name='heatsink_llc')
+    for z in (-2.75, -1.85, -0.45, 0.45, 1.85, 2.75):
+        P.to247(xs - 0.335, z, 0.75, 'SiC\n1200V', dot='#5aa9ff')
 
 C.part('resonant')
-for z in (-2.9, 0.3):
-    P.ecore(1.8, z, 0.7, 1.1, 0.8, 'round')
-for z in (-1.75, 1.45):
-    P.filmcap(1.8, z)
+for zc in (-2.3, 0.0, 2.3):
+    P.ecore(1.0, zc - 0.45, 0.8, 1.1, 0.85, 'round')
+    P.filmcap(1.0, zc + 0.55, w=0.55, h=0.9, d=0.7, text='MKP\n100nF\n1.2kV')
 log('primary')
 
 # ---------------------------------------------------------------- isolation
 C.part('xfmr')
-for z in (-1.65, 1.55):
-    P.transformer(4.4, z, 1.9, 2.2, 2.6)
-
-C.part('sb')
-P.aux_xfmr(4.4, -3.3)
-P.to247(3.3, -3.3, 0.6, 'SiC\n1700V', dot='#5aa9ff')
-P.ecap(5.4, -3.35, 0.22, 0.6, 'sleeve', '', snap_in=False)
+for zc in (-2.3, 0.0, 2.3):
+    P.transformer(3.0, zc, 1.7, 1.95, 2.5)
 
 C.part('isolator')
-P.ic(4.4, 3.25, 0.4, 0.7, 0.14, 'soic', 6, 'ISO\n5kV')
+P.ic(3.0, 3.48, 0.6, 0.26, 0.12, 'soic', 5, 'ISO 5kV', lead_axis='z')
 log('isolation')
 
-# ---------------------------------------------------------------- secondary (same as the 4.4 kW unit)
+# ---------------------------------------------------------------- secondary
 C.part('sr')
-P.sr_board(6.8, -1.65, 'SR-A')
-P.sr_board(6.8, 1.55, 'SR-B')
+for zc, lbl in ((-2.3, 'SR-A'), (0.0, 'SR-B'), (2.3, 'SR-C')):
+    P.sr_board(5.3, zc, lbl, h=2.2, d=2.0, zs=(-0.6, 0.0, 0.6))
+mb = C.MB()                                              # laminated output bus collecting the three SR cards
+mb.mi = 0
+for x in (5.86, 6.0):
+    mb.box(0.08, 1.0, 6.8, (x, Y0 + 1.9, 0))
+for zc in (-2.3, 0.0, 2.3):
+    mb.box(0.45, 0.06, 0.5, (5.6, Y0 + 2.29, zc))
+mb.mi = 1
+mb.box(0.04, 1.06, 6.86, (5.93, Y0 + 1.9, 0))
+C.add(mb.mesh('laminated_bus', [m['copper'], m['kapton']], bevel=0.008, seg=1, angle=40), name='laminated_bus')
+for zc in (-2.3, 0.0, 2.3):
+    P.screw((6.045, Y0 + 2.1, zc), '+x', 0.08)
 
 C.part('outcap')
-for z in (-2.0, 0.9):
-    P.ecore(8.4, z, 0.9, 1.2, 1.0, 'edgewise', 6)
-for x in (9.65, 10.5):
-    for z in (-2.9, -2.0, -1.1, -0.2, 0.7, 1.6, 2.5):
-        P.ecap(x, z, 0.4, 1.4, 'sleeve_gray', '80V\n470µF', snap_in=False, stripe='#c4c9d0')
-for z in (-2.5, -1.5, -0.5, 0.9, 1.9, 2.9):
-    P.polycap(11.25, z, 0.26, 0.75)
+for x in (6.8, 7.6):
+    for i in range(8):
+        P.ecap(x, -3.0 + i * 0.857, 0.36, 1.3, 'sleeve_gray', '63V\n470µF', snap_in=False, stripe='#c4c9d0')
+for i in range(8):
+    P.polycap(8.4, -3.0 + i * 0.857, 0.26, 0.75)
+for z, nm in ((2.55, 'busbar_v1'), (1.25, 'busbar_rtn')):  # 600 A busbars over the output caps to the rear
+    busbar(z, [(6.2, 1.45), (6.2, 2.675), (10.45, 2.675), (10.45, 0.85)], name=nm)
+    mb = C.MB()
+    mb.box(0.6, 0.06, 0.7, (10.62, Y0 + 0.03, z))
+    C.add(mb.mesh('busbar_foot', [m['copper']], bevel=0.01, seg=1), name='busbar_foot')
+    P.screw((10.75, Y0 + 0.07, z), 'y', 0.1)
+C.decal('+50V', 0.5, 0.16, (8.35, 2.828, 2.55), normal='y', color='#3a2412', bold=True, name='print')
+C.decal('RTN', 0.4, 0.16, (8.35, 2.828, 1.25), normal='y', color='#3a2412', bold=True, name='print')
 
 C.part('shunt')
 mb = C.MB()
 mb.mi = 0
-for x in (11.65, 12.55):
-    mb.box(0.36, 0.04, 0.72, (x, Y0 + 0.02, 0.3))
+for x in (10.95, 11.85):
+    mb.box(0.32, 0.04, 0.7, (x, Y0 + 0.02, 1.25))
+mb.box(2.3, 0.12, 0.7, (13.2, Y0 + 0.06, 1.25))          # RTN plate to the rear connector
 mb.mi = 1
-path = P.round_poly([(11.5, Y0 + 0.075, 0.3), (11.7, Y0 + 0.075, 0.3), (11.7, Y0 + 0.38, 0.3), (12.5, Y0 + 0.38, 0.3),
-                     (12.5, Y0 + 0.075, 0.3), (12.7, Y0 + 0.075, 0.3)], 0.07, 6)
+path = P.round_poly([(10.8, Y0 + 0.075, 1.25), (11.0, Y0 + 0.075, 1.25), (11.0, Y0 + 0.38, 1.25), (11.8, Y0 + 0.38, 1.25),
+                     (11.8, Y0 + 0.075, 1.25), (12.0, Y0 + 0.075, 1.25)], 0.07, 6)
 mb.sweep(path, [(-0.035, -0.3), (0.035, -0.3), (0.035, 0.3), (-0.035, 0.3)], up=(0, 0, 1))
 C.add(mb.mesh('shunt', [m['copper'], m['manganin']], bevel=0.008, seg=2, angle=40), name='shunt')
-C.decal('R0.15m', 0.5, 0.2, (12.1, Y0 + 0.4155, 0.3), normal='y', color='#3a3a36', name='print')
-P.ic(12.1, -0.75, 0.35, 0.3, 0.08, 'soic', 4, 'CSA')
+C.decal('R0.025m', 0.6, 0.2, (11.4, Y0 + 0.4155, 1.25), normal='y', color='#3a3a36', name='print')
+P.ic(11.4, 0.45, 0.35, 0.3, 0.08, 'soic', 4, 'CSA')
 
 C.part('oring')
-for z in (-1.8, -0.6, 0.6, 1.8):
-    P.d2pak(13.2, z, 'ORING')
-P.ic(13.2, -2.8, 0.45, 0.45, 0.1, 'qfn', 5, 'HSC')
-P.ic(13.2, 2.8, 0.4, 0.6, 0.28, 'smc', text='TVS')
-P.smd_rows(12.75, -2.8, 1, 3, kinds='rcr')
+for x in (11.2, 11.75, 12.3, 12.85):
+    for z in (2.0, 2.5, 3.0, 3.45):
+        P.ic(x, z, 0.45, 0.38, 0.12, 'qfn', 4, 'OR')
+mb = C.MB()
+mb.box(0.9, 0.12, 1.6, (13.75, Y0 + 0.06, 2.7))          # +50 V plate to the rear connector
+C.add(mb.mesh('oring_plate', [m['copper']], bevel=0.01, seg=1), name='oring_plate')
+P.ic(12.1, 0.25, 0.4, 0.4, 0.1, 'qfn', 5, 'HSC')
+P.ic(13.0, 0.25, 0.4, 0.5, 0.3, 'smc', text='TVS')
+P.smd_rows(12.55, 0.7, 3, 1, kinds='rcr')
 
+# ---------------------------------------------------------------- rear connector, 50 V and signal side
 C.part('connector')
-P.busbar_connector()
+module_body('lv_module', 1.05, 4.6)
+mb = C.MB()
+mb.mi = 0
+for z in (3.15, 2.85, 2.55, 2.25, 1.6, 1.3, 1.0, 0.7):   # 4 blades +50 V, 4 blades RTN
+    blade(mb, 15.45, 16.45, 0.8, 2.2, z, 0.1)
+mb.mi = 1
+for c in range(4):                                       # 24 signal pins; one short pin (PSKILL) breaks first
+    for r in range(6):
+        short = c == 3 and r == 5
+        x1 = 15.8 if short else 16.1
+        mb.box(x1 - 15.5, 0.05, 0.05, ((15.5 + x1) / 2, 0.95 + r * 0.24, -1.05 + c * 0.28))
+mb.mi = 2
+mb.box(0.9, 1.5, 0.12, (15.95, 1.5, 1.925))             # rib between +50 V and RTN
+C.add(mb.mesh('lv_contacts', [m['copper'], m['gold'], m['plastic']], bevel=0.008, seg=1, angle=40), name='lv_contacts')
+C.add(C.curve_panel('pin_shroud', C.rrect(1.2, 1.55, 0.08, 3, cx=-0.63, cz=1.55), [C.rrect(1.06, 1.41, 0.05, 3, cx=-0.63, cz=1.55)],
+                    0.5, bevel=0.01, bres=1, plane='zy', c=(15.75, 0, 0), mats=[m['plastic']]), name='pin_shroud')
+C.decal('+50V', 0.6, 0.14, (14.95, 2.653, 2.7), normal='y', color='#d0d4da', bold=True, name='print')
+C.decal('RTN', 0.5, 0.14, (14.95, 2.653, 1.15), normal='y', color='#d0d4da', bold=True, name='print')
+C.decal('SIGNAL', 0.6, 0.14, (14.95, 2.653, -0.63), normal='y', color='#d0d4da', bold=False, name='print')
 log('secondary')
 
-# ---------------------------------------------------------------- control cards
-C.part('dsp_pri')
-C.add(P.card(-4.75, 3.0, 2.4, 1.8), loc=(-4.75, Y0, 3.0), name='ctrl_card')
-P.ic(-5.15, 3.04, 0.7, 0.7, 0.08, 'qfp', 10, 'MCU\nPRI', y=Y0 + 1.1, facing='+z')
-P.ic(-4.15, 3.04, 0.35, 0.5, 0.06, 'soic', 4, '', y=Y0 + 0.75, facing='+z')
-for i in range(6):
-    P.smd(-5.75 + i * 0.18, 3.04, 'rc'[i % 2], y=Y0 + 0.42, facing='+z')
-for i in range(3):
-    P.smd(-3.85, 3.04, 'cr'[i % 2], y=Y0 + 1.25 + i * 0.16, facing='+z')
-C.decal('PRI CTRL', 0.7, 0.14, (-4.1, Y0 + 1.62, 3.0415), normal='+z', color='#e6efe8', name='silk')
-
 C.part('dsp_sec')
-C.add(P.card(8.4, 3.25, 2.2, 1.6), loc=(8.4, Y0, 3.25), name='ctrl_card')
-P.ic(8.0, 3.21, 0.7, 0.7, 0.08, 'qfp', 10, 'DSC\nSEC', y=Y0 + 0.95, facing='-z')
-P.ic(8.95, 3.21, 0.4, 0.3, 0.06, 'soic', 4, 'EEP', y=Y0 + 1.05, facing='-z')
-P.ic(8.95, 3.21, 0.4, 0.3, 0.06, 'soic', 4, '', y=Y0 + 0.55, facing='-z')
+C.add(P.card(10.2, -0.9, 2.6, 1.6), loc=(10.2, Y0, -0.9), name='ctrl_card')
+P.ic(10.2, -0.94, 0.7, 0.7, 0.08, 'qfp', 10, 'DSC\nSEC', y=Y0 + 0.95, facing='-z')
+P.ic(11.1, -0.94, 0.4, 0.3, 0.06, 'soic', 4, 'EEP', y=Y0 + 1.05, facing='-z')
+P.ic(11.1, -0.94, 0.4, 0.3, 0.06, 'soic', 4, '', y=Y0 + 0.55, facing='-z')
 for i in range(6):
-    P.smd(7.55 + i * 0.18, 3.21, 'cr'[i % 2], y=Y0 + 0.42, facing='-z')
-C.decal('SEC CTRL', 0.7, 0.14, (8.95, Y0 + 1.45, 3.2085), normal='-z', color='#e6efe8', name='silk')
-P.ic(12.4, -2.1, 0.4, 0.5, 0.1, 'soic', 4, 'CAN')
-P.smd_rows(12.4, -1.6, 2, 1, kinds='cr')
+    P.smd(9.2 + i * 0.18, -0.94, 'cr'[i % 2], y=Y0 + 0.42, facing='-z')
+C.decal('SEC CTRL', 0.7, 0.14, (9.45, Y0 + 1.42, -0.9415), normal='-z', color='#e6efe8', name='silk')
+P.ic(13.6, -0.75, 0.4, 0.5, 0.1, 'soic', 4, 'XCVR')
+P.smd_rows(13.1, -0.75, 1, 3, kinds='cr')
 log('control')
 
 # ---------------------------------------------------------------- prints, save, render, export
@@ -307,10 +321,11 @@ rig = C.studio()
 cams = {
     'hero': C.camera('cam_hero', (-7, 17, 25), (0, 1.4, 0), 38, coll=rig),
     'open': C.camera('cam_open', (-10, 15, 17), (-0.5, 1.4, 0), 38, coll=rig),
-    'primary': C.camera('cam_primary', (-15.5, 8.5, 10.5), (-8.8, 1.6, -0.4), 34, coll=rig),
-    'link': C.camera('cam_link', (-5.5, 9.5, 12.5), (-3.0, 1.6, -0.4), 34, coll=rig),
+    'front_end': C.camera('cam_front_end', (-16.5, 9.0, 9.5), (-10.0, 1.6, -0.8), 34, coll=rig),
+    'power': C.camera('cam_power', (-2.5, 10.5, 12.5), (1.5, 1.6, 0), 34, coll=rig),
+    'output': C.camera('cam_output', (6.0, 9.5, 11.0), (10.0, 1.5, 0.8), 34, coll=rig),
     'front': C.camera('cam_front', (-27, 6.5, 7.5), (-15, 2.1, 0), 26, coll=rig),
-    'rear': C.camera('cam_rear', (25, 8, -9), (14.5, 1.5, 0), 30, coll=rig),
+    'rear': C.camera('cam_rear', (26, 8, -9), (15.2, 1.5, -0.6), 30, coll=rig),
 }
 bpy.context.scene.camera = cams['hero']
 os.makedirs(os.path.join(HERE, 'renders'), exist_ok=True)

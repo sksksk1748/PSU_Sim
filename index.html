@@ -351,7 +351,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
     <div class="intro-card glass">
       <span class="eyebrow">伺服器電源教學模型 · 五種模型</span>
       <h2>把伺服器電源打開來看</h2>
-      <p>選一個機種開始拆解。電源 (PSU) 的電能從前面板的輸入（AC，或 800 V 直流）進來，一路往後走到輸出端；BBU 則是電池和 52 V 匯流排之間雙向流動；機櫃把 PSU 和 BBU 裝在一起，看電怎麼送到每台伺服器。每個零件都可以點開來看，也可以隨時在上方切換機種比較差異。</p>
+      <p>選一個機種開始拆解。電源 (PSU) 的電能從輸入端（前面板的 AC 插座，或 800 V 機種後端的盲插連接器）進來，一路轉換到輸出端；BBU 則是電池和 52 V 匯流排之間雙向流動；機櫃把 PSU 和 BBU 裝在一起，看電怎麼送到每台伺服器。每個零件都可以點開來看，也可以隨時在上方切換機種比較差異。</p>
       <div class="pick">
         <button data-pick="crps12"><b>3 kW · 12 V</b><i class="hqtag">Blender 高細節模型</i><span>1U CRPS 外形，雙 AC 輸入、內建 ATS，金手指輸出 12 V。</span>
           <span class="flowline"><b style="background:#ffb547">AC×2</b>→<b style="background:#ffb547">ATS</b>→<b style="background:#ff8a3d">整流</b>→<b style="background:#ff6b3d">PFC</b>→<b style="background:#b48cff">LLC</b>→<b style="background:#2fd4b5">12 V</b></span></button>
@@ -1556,9 +1556,11 @@ const MODEL_B = {
   },
 };
 /* ================================================================
-   MODEL D — 800 V DC → 52 V DC/DC PSU (generic, 800 V DC data-center distribution)
-   Same chassis as the 4.4 kW unit. No PFC, no ATS: HV DC inlet with HVIL pins, fuses on both poles,
-   insulation monitoring, pre-charge, split DC-link, two LLCs input-series / output-parallel (ISOP).
+   MODEL D — 30 kW monopolar 800 V DC → 50 V DC/DC PSU (generic teaching model)
+   Laid out after the OCP ±400 V to 50 V 18 kW PSU spec, converted to monopolar 800 V and 30 kW: one rear
+   blind-mate connector (HV+ / HV- / PE, 50 V blades, signal pins with PSKILL), fuses on both lines, HV cable
+   along the side wall to the front end, inrush resistors + bypass relay, 1.7 mF electrolytic DC-link,
+   three interleaved LLC stages (1200 V SiC), SR cards, busbars back to the rear. No PFC, no ATS.
    ================================================================ */
 const CMP_DC800 = `<div class="cmp">
   <span class="h"></span><span class="h">4.4 kW AC 機種</span><span class="h">這台 30 kW 800 V DC</span>
@@ -1573,7 +1575,7 @@ const CMP_DC800 = `<div class="cmp">
   <span class="k">通訊</span><span class="v">PMBus</span><span class="v now">Modbus（RS-485）</span>
 </div>`;
 const MODEL_D = {
-  key: 'dc800', simKind: 'hvdc', simTab: '直流供電模擬', zoneBtn: '一次側 / 二次側', busLabel: true, busLabelAt: [17.6, 3.0, 1.9],
+  key: 'dc800', glb: 'models/dc800.glb', simKind: 'hvdc', simTab: '直流供電模擬', zoneBtn: '一次側 / 二次側', busLabel: true, busLabelAt: [17.6, 3.0, 1.9],
   legend: [['#ff4d4d', '800 V 直流'], ['#b48cff', '高頻交流'], ['#2fd4b5', '50 V 低壓直流']],
   eyebrow: 'DC/DC PSU · 800 V → 50 V · 30 kW 教學模型',
   storeKey: 'psu-lab-visited-dc800',
@@ -1822,9 +1824,10 @@ const MODEL_D = {
     // rear blind-mate connector: 800 V module (HV+, HV-, PE) ...
     begin('dc_inlet');
     pbox(1.1, 2.3, 2.2, 0x1b1c1f, 14.95, -2.45, { r: 0.55 }, 0.35);
-    pbox(0.95, 1.6, 1.5, 0xd9652b, 15.95, -2.75, { r: 0.5 }, 0.7);                 // orange touch-safe shroud
-    pbox(0.9, 1.2, 1.2, 0x0b0b0c, 16.0, -2.75, { r: 0.8 }, 0.9);                   // recess
-    for (const z of [-3.1, -2.45]) pbox(0.7, 0.9, 0.1, C.copper, 15.95, z + (z < -2.7 ? 0.25 : -0.05), COPPER, 1.05);
+    for (const yb of [0.7, 2.2]) pbox(0.9, 0.1, 1.5, 0xd9652b, 15.95, -2.75, { r: 0.5 }, yb);   // orange touch-safe shroud:
+    for (const z of [-3.45, -2.05]) pbox(0.9, 1.6, 0.1, 0xd9652b, 15.95, z, { r: 0.5 }, 0.7);  // four walls around the blades
+    pbox(0.04, 1.4, 1.3, 0x0b0b0c, 15.52, -2.75, { r: 0.8 }, 0.8);                 // recess floor
+    for (const z of [-3.05, -2.45]) pbox(0.7, 0.9, 0.1, C.copper, 15.85, z, COPPER, 1.05);   // HV+ / HV- blades, set back from the lip
     pbox(1.5, 0.6, 0.12, 0xd0d4da, 16.15, -1.7, METAL, 1.2);                       // PE blade, longest
     wire([[14.4, 1.5, -2.85], [13.7, 1.3, -3.05], [13.15, 0.95, -3.05]], 0xd9652b);
     wire([[14.4, 1.5, -2.5], [13.7, 1.3, -2.3], [13.15, 0.95, -2.3]], 0x7a2e12);

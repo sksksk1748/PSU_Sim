@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 3 kW 12 V CRPS | `crps12.blend` | `../models/crps12.glb` | ![crps12](renders/crps12_open.jpg) |
 | 4.4 kW 52 V | `dc52.blend` | `../models/dc52.glb` | ![dc52](renders/dc52_open.jpg) |
-| 6 kW 800 V DC → 52 V | `dc800.blend` | `../models/dc800.glb` | ![dc800](renders/dc800_open.jpg) |
+| 30 kW 800 V DC → 50 V | `dc800.blend` | `../models/dc800.glb` | ![dc800](renders/dc800_open.jpg) |
 | BBU 電池備援 | `bbu.blend` | `../models/bbu.glb` | ![bbu](renders/bbu_open.jpg) |
 | 52 V 機櫃 Rack | `rack.blend` | `../models/rack.glb` | ![rack](renders/rack_hero.jpg) |
 | TE 測試台架（52 V 用） | `bench.blend` | `../models/bench.glb` | ![bench](renders/bench_fixture.jpg) |
@@ -52,9 +52,9 @@
 |---|---|
 | `part__<id>`（empty） | 一個可點選的零件，`<id>` 要和 `index.html` 裡的零件 id 一樣，例如 `part__bulk` |
 | `cover`（empty） | 上蓋，掀蓋和透明動畫 |
-| `fanblades`（empty，原點在轉軸） | 風扇轉子，繞 X 軸旋轉 |
-| `led__0`、`led__1`、`led__2` | 前面板 LED（AC A、AC B、DC OK；800 V DC 機種是 DC IN、ISO、DC OK） |
-| `relayled__A`、`relayled__B` | ATS 繼電器旁的 LED（800 V DC 機種：A 是預充電旁路，B 是絕緣監測板） |
+| `fanblades`（empty，原點在轉軸） | 風扇轉子，繞 X 軸旋轉；800 V DC 機種有兩顆風扇，第二顆的轉子叫 `fanblades_2` |
+| `led__0`、`led__1`、`led__2` | 前面板 LED（AC A、AC B、DC OK；800 V DC 機種只有 `led__0` 藍燈：50 V 輸出，`led__1` 琥珀燈：故障或沒有輸出） |
+| `relayled__A`、`relayled__B` | ATS 繼電器旁的 LED（800 V DC 機種：A 在突波限制繼電器旁，B 是 DC-link 帶電警示燈） |
 | 材質 `pcb_silk` | PCB 絲印面，網頁會換成即時繪製的絲印 |
 | 材質 `sticker` | 上蓋規格貼紙，網頁會換成即時繪製的貼紙 |
 | `socled__0`…`socled__4` | BBU 前面板的電量燈 |
