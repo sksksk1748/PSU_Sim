@@ -177,6 +177,9 @@ body.has-scope #info{max-height:calc(100% - var(--top) - 16px - 250px)}
 .specs{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;padding:10px 12px;background:#0f161e;border:1px solid var(--line);border-radius:8px;font-size:12.5px}
 .specs dt{color:var(--muted);white-space:nowrap}
 .specs dd{margin:0;min-width:0}
+.xref{border-bottom:1.5px dotted var(--xc);border-radius:2px;cursor:pointer;transition:background .15s;-webkit-tap-highlight-color:transparent}
+.xref:hover,.xref.on{background:var(--xb)}
+.lbl.xon{border-color:#fff;font-weight:700;box-shadow:0 0 0 2px rgba(255,255,255,.3),0 0 16px rgba(255,255,255,.45)}
 .tipbox{border-radius:8px;padding:10px 12px;background:rgba(255,181,71,.07);border:1px solid rgba(255,181,71,.28);font-size:13px;line-height:1.7}
 .tipbox b{display:block;font:600 11px/1.2 var(--f-mono);letter-spacing:.1em;color:var(--ac);margin-bottom:4px}
 .chain{display:flex;flex-wrap:wrap;gap:4px}
@@ -2712,14 +2715,16 @@ function buildModel() {
     m.position.set((x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2); zoneGroup.add(m);
     const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 }));
     e.position.copy(m.position); zoneGroup.add(e);
-    if (text) zoneLabels.push(css2d('zlbl', text, bx && bx.at ? new THREE.Vector3(...bx.at) : new THREE.Vector3((x0 + x1) / 2, y0 + h + 0.6, z1), zoneGroup, { background: '#' + new THREE.Color(color).getHexString() }));
+    m.userData.zc = e.userData.zc = new THREE.Color(color).getHex();
+    if (text) { const l = css2d('zlbl', text, bx && bx.at ? new THREE.Vector3(...bx.at) : new THREE.Vector3((x0 + x1) / 2, y0 + h + 0.6, z1), zoneGroup, { background: '#' + new THREE.Color(color).getHexString() }); l.userData.zc = m.userData.zc; zoneLabels.push(l); }
   };
   const boxes = M.zoneBoxes || [[-14.95, M.acEnd, 0xffb547, M.zoneNames[0]], [M.acEnd, M.isoX, 0xff6b3d, M.zoneNames[1]], [M.isoX, 14.4, 0x2fd4b5, M.zoneNames[2]]];
   boxes.forEach(b => zb(...b));
   if (M.isoX != null) {
     const bp = new THREE.Mesh(new THREE.PlaneGeometry(7.3, 4.0), new THREE.MeshBasicMaterial({ color: 0xb48cff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
     bp.rotation.y = Math.PI / 2; bp.position.set(M.isoX, Y0 + 2.0, 0); zoneGroup.add(bp);
-    zoneLabels.push(css2d('zlbl', 'Isolation 邊界（reinforced insulation）', new THREE.Vector3(M.isoX, Y0 + 4.9, -2.2), zoneGroup, { background: '#b48cff' }));
+    const il = css2d('zlbl', 'Isolation 邊界（reinforced insulation）', new THREE.Vector3(M.isoX, Y0 + 4.9, -2.2), zoneGroup, { background: '#b48cff' });
+    bp.userData.zc = il.userData.zc = 0xb48cff; zoneLabels.push(il);
   }
   zoneLabels.forEach(l => l.visible = zonesOn);
 
@@ -3654,11 +3659,173 @@ function renderInfo(id) {
     ${d.link ? `<button class="btn" id="infoLink" data-link="${d.link}">打開「${$(`#modelSel option[value="${d.link}"]`).textContent}」的拆解模型 →</button>` : ''}
     ${chain}
     <div class="inav"><button id="prevC">◀ 上一個</button><span class="mono">${i + 1} / ${DEFS.length}</span><button id="nextC">下一個 ▶</button></div>`;
+  xrefClear();
+  xrefLink(info.querySelectorAll('.desc, .specs dd, .tipbox'), id);
   info.hidden = false; info.scrollTop = 0;
 }
-function closeInfo() { info.hidden = true; if (mode === 'explore') { selIds = new Set(); currentId = null; renderPanel(); } }
+function closeInfo() { xrefClear(); info.hidden = true; if (mode === 'explore') { selIds = new Set(); currentId = null; renderPanel(); } }
+
+/* ---------- names in a part card that point at other parts or zones ----------
+   The card text names other parts ("DC-link cap", "Primary MCU") and zones ("50 V SELV secondary"). Those names become links:
+   tap one and the part or zone lights up on the model, with its label, and the view turns to it if a panel or the screen edge hides it;
+   tap it again to open that part's card. With a mouse, pointing at a link lights it up too.
+   XREF['*'] is shared by every model, a model's own table adds to it or overrides it ('' drops a shared name).
+   A target is part ids separated by spaces, or @zone; ids the model doesn't have are left out. */
+const XREF = {
+  '*': {
+    'primary': '@primary', '800 V primary': '@primary',
+    'secondary': '@secondary', 'SELV': '@secondary', 'SELV secondary': '@secondary', '12 V SELV': '@secondary', '52 V SELV': '@secondary', '50 V SELV': '@secondary', '50 V SELV secondary': '@secondary',
+    'isolation 邊界': '@iso', 'isolation 牆': '@iso', 'isolation 帶': '@iso', 'isolation boundary': '@iso', 'reinforced insulation': '@iso',
+    'AC 輸入區': '@ac',
+    'AC inlet': 'ac_inlet', 'inlet': 'ac_inlet', 'C20': 'ac_inlet', 'Feed A': 'ac_inlet', 'Feed B': 'ac_inlet',
+    'ATS': 'ats', 'ATS MCU': 'ats', 'ATS relay': 'ats',
+    'fuse': 'fuse',
+    'EMI filter': 'emi', 'EMI filtering': 'emi', 'CM choke': 'emi', 'X cap': 'emi', 'Y cap': 'emi', 'X / Y cap': 'emi',
+    'inrush limiter': 'inrush', 'inrush limiting': 'inrush', 'NTC': 'inrush', 'inrush relay': 'inrush', 'bypass relay': 'inrush',
+    'bridge rectifier': 'bridge', '整流橋': 'bridge',
+    'PFC': 'pfc_l pfc_sw', 'totem-pole PFC': 'pfc_l pfc_sw', 'PFC inductor': 'pfc_l', 'boost inductor': 'pfc_l',
+    'PFC MOSFET': 'pfc_sw', 'boost diode': 'pfc_sw', 'fast leg': 'pfc_sw', 'slow leg': 'pfc_sw',
+    'bulk cap': 'bulk', 'bulk': 'bulk',
+    'LLC': 'llc_sw resonant xfmr', 'full-bridge LLC': 'llc_sw', 'LLC full-bridge': 'llc_sw', 'interleaved LLC': 'llc_sw',
+    'resonant tank': 'resonant', 'resonant inductor': 'resonant', 'resonant cap': 'resonant', 'Lr': 'resonant', 'Cr': 'resonant',
+    'transformer': 'xfmr', 'main transformer': 'xfmr',
+    'digital isolator': 'isolator', 'optocoupler': 'isolator', 'isolator': 'isolator',
+    'SR': 'sr', 'SR MOSFET': 'sr', 'synchronous rectification': 'sr', 'synchronous rectifier': 'sr',
+    'output cap': 'outcap', 'output filter': 'outcap',
+    'shunt': 'shunt', 'current sense': 'shunt', 'current-sense shunt': 'shunt',
+    'ORing': 'oring', 'ORing MOSFET': 'oring', 'ideal diode': 'oring', 'hot-swap': 'oring', 'hot-swap controller': 'oring',
+    'gold finger': 'connector', 'gold fingers': 'connector', 'busbar clip': 'connector',
+    'primary DSP': 'dsp_pri', 'primary MCU': 'dsp_pri', 'secondary DSP': 'dsp_sec', 'secondary MCU': 'dsp_sec', 'DSP': 'dsp_pri dsp_sec',
+    'fan': 'fan', 'PCB': 'pcb', 'main PCB': 'pcb',
+    'chassis': 'housing', 'front panel': 'housing', 'handle': 'housing', 'latch': 'housing', 'LED': 'housing',
+    'standby': 'sb', 'standby power': 'sb', 'standby transformer': 'sb', 'Vsb': 'sb', '12 Vsb': 'sb', 'bias supply': 'sb', 'flyback': 'sb',
+  },
+  crps12: { 'totem-pole PFC': '' },   // this model's PFC is the classic boost; it names totem-pole only as the newer design
+  dc800: {
+    '800 V 輸入': '@dcin',
+    'fuse': 'dc_fuse',
+    'relay': 'precharge', 'inrush relay': 'precharge', 'bypass relay': 'precharge', 'inrush limiter': 'precharge', 'inrush limiting': 'precharge', 'hot-swap inrush current': 'precharge', 'NTC': '',
+    'DC-link': 'dclink', 'DC-link cap': 'dclink', 'electrolytic cap': 'dclink', 'balancing resistor': 'dclink',
+    'HV+': 'dc_inlet', 'HV−': 'dc_inlet', 'PE blade': 'dc_inlet', 'rear connector': 'dc_inlet connector', 'blind-mate connector': 'dc_inlet connector',
+    'power blade': 'connector', 'RTN power blade': 'connector', 'signal pin': 'connector', 'PSKILL': 'connector', 'PSKILL short pin': 'connector', 'Input Sense': 'connector',
+    'HV cable': 'hv_cable', 'HV input cable': 'hv_cable', '高壓線': 'hv_cable',
+    'laminated busbar': 'outcap', 'RTN busbar': 'outcap',
+    'standby': '', 'standby power': '',
+  },
+  bbu: {
+    'cell': 'cells', 'cells': 'cells', 'cell module': 'cells', '14S8P': 'cells',
+    'nickel strip': 'nickel', 'NTC': 'tsense', 'NTC thermistor': 'tsense', 'temperature sensor': 'tsense',
+    'sense harness': 'harness', 'voltage sense harness': 'harness', 'battery cable': 'cable', 'main cable': 'cable',
+    'pack fuse': 'packfuse', 'fuse': 'packfuse', 'protection MOSFET': 'bms_fet',
+    'AFE': 'afe', 'monitor IC': 'afe', 'balancing resistor': 'afe', 'BMS': 'afe bms_fet shunt_b',
+    'coulomb counter': 'shunt_b', 'shunt': 'shunt_b', 'current sense': 'shunt_b',
+    'battery-side cap': 'cap_batt', 'bus-side cap': 'cap_bus',
+    'DC-DC': 'dcdc_sw dcdc_l', 'bidirectional DC-DC': 'dcdc_sw dcdc_l', 'DC-DC switch': 'dcdc_sw', 'DC-DC inductor': 'dcdc_l',
+    'pre-charge': 'oring', 'precharge': 'oring', 'BBU controller': 'mcu', 'MCU': 'mcu',
+  },
+  rack: {
+    'Feed A': 'feeds', 'Feed B': 'feeds', 'AC feed': 'feeds', 'backplane': 'acin',
+    'PSU': 'psu', 'N+1': 'psu', 'power shelf': 'acin psu psc', 'power shelf controller': 'psc', 'PSC': 'psc',
+    'BBU': 'bbu', 'battery shelf': 'bbu', 'busbar': 'busbar', '52 V busbar': 'busbar', 'vertical busbar': 'busbar',
+    'busbar clip': 'clips', 'blind-mate': 'clips', 'IBC': 'ibc', 'compute tray': 'srv', 'server': 'srv',
+    'ToR': 'tor', 'ToR switch': 'tor', 'RMC': 'rmc', 'rack management controller': 'rmc',
+    'blanking panel': 'blank', 'PE': 'pe', 'protective earth': 'pe', 'rack frame': 'frame',
+  },
+};
+let xrefIdx = null, xrefList = [], xHL = null;
+// a short name in capitals (SR, PE, ToR) or one with two capitals (DC-link) has to match its case, except the first letter at the start of a sentence
+const xrefStrict = t => (t.match(/[A-Z]/g) || []).length >= 2 || (t.length <= 3 && /[A-Z]/.test(t));
+function xrefIndex() {
+  if (xrefIdx && xrefIdx.key === M.key) return xrefIdx;
+  const tab = { ...XREF['*'], ...(XREF[M.key] || {}) }, terms = new Map();
+  for (const [term, to] of Object.entries(tab)) {
+    if (!to) continue;
+    let ids, zone = null;
+    if (to[0] === '@') { zone = to.slice(1); ids = DEFS.filter(d => d.zone === zone).map(d => d.id); }
+    else ids = to.split(' ').filter(id => DEF[id]);
+    if (ids.length) terms.set(term.toLowerCase(), { term, ids, zone, strict: xrefStrict(term) });
+  }
+  const alt = [...terms.values()].map(t => t.term).sort((a, b) => b.length - a.length).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return xrefIdx = { key: M.key, terms, re: alt ? new RegExp(`(^|[^A-Za-z0-9\\-])(${alt})(?![A-Za-z0-9])`, 'gi') : null };
+}
+function xrefLink(els, self) {
+  const X = xrefIndex(); xrefList = [];
+  if (!X.re) return;
+  for (const root of els) {
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
+    while (tw.nextNode()) if (!tw.currentNode.parentElement.closest('b,.xref')) nodes.push(tw.currentNode);
+    for (const n of nodes) {
+      const s = n.nodeValue; let last = 0, frag = null, m;
+      X.re.lastIndex = 0;
+      while ((m = X.re.exec(s))) {
+        const word = m[2], t = X.terms.get(word.toLowerCase());
+        if (!t || (t.strict && word.slice(1) !== t.term.slice(1))) continue;
+        const ids = t.zone ? t.ids : t.ids.filter(id => id !== self);
+        if (!ids.length) continue;
+        const at = m.index + m[1].length;
+        frag = frag || document.createDocumentFragment();
+        frag.append(s.slice(last, at));
+        const c = new THREE.Color(t.zone ? ZONES[t.zone].color : ZONES[DEF[ids[0]].zone].color), a = document.createElement('span');
+        a.className = 'xref'; a.textContent = word; a.dataset.x = xrefList.length;
+        a.style.setProperty('--xc', '#' + c.getHexString());
+        a.style.setProperty('--xb', `rgba(${c.r * 255 | 0},${c.g * 255 | 0},${c.b * 255 | 0},.25)`);
+        xrefList.push({ key: (t.zone ? '@' + t.zone : '') + ids.join(' '), ids, zone: t.zone });
+        frag.append(a); last = at + word.length;
+      }
+      if (frag) { frag.append(s.slice(last)); n.replaceWith(frag); }
+    }
+  }
+}
+function xrefZoneOverlay(z) {
+  const col = z ? new THREE.Color(ZONES[z].color).getHex() : null;
+  if (!zoneGroup) return;
+  zoneGroup.visible = zonesOn || col != null;
+  for (const o of zoneGroup.children) if (o.userData.zc != null && !o.isCSS2DObject) o.visible = zonesOn || col == null || o.userData.zc === col;
+  zoneLabels.forEach(l => l.visible = zonesOn || (col != null && l.userData.zc === col));
+}
+function xrefShow(t, hover) {
+  if (xHL && xHL.zone) xrefZoneOverlay(null);
+  xHL = { ...t, set: new Set(t.ids), hover, until: hover ? Infinity : time + 6 };
+  info.querySelectorAll('.xref').forEach(e => e.classList.toggle('on', xrefList[+e.dataset.x].key === t.key));
+  if (t.zone) xrefZoneOverlay(t.zone);
+}
+function xrefClear() {
+  if (!xHL) return;
+  if (xHL.zone) xrefZoneOverlay(null);
+  xHL = null; info.querySelectorAll('.xref.on').forEach(e => e.classList.remove('on'));
+}
+// is the middle of these parts on screen and clear of the panels?
+function xrefInView(ids) {
+  const b = compBox(ids); if (b.isEmpty()) return true;
+  const c = b.getCenter(new THREE.Vector3()).project(camera);
+  if (c.z > 1 || Math.abs(c.x) > 0.92 || Math.abs(c.y) > 0.92) return false;
+  const r = renderer.domElement.getBoundingClientRect(), x = r.left + (c.x + 1) / 2 * r.width, y = r.top + (1 - c.y) / 2 * r.height;
+  return !['#panel', '#info', '#topbar', '#scope'].some(sel => {
+    const e = $(sel); if (!e || e.hidden || e.offsetParent === null) return false;
+    const q = e.getBoundingClientRect(); return x > q.left - 40 && x < q.right + 40 && y > q.top - 30 && y < q.bottom + 30;
+  });
+}
+function xrefTap(el) {
+  const t = xrefList[+el.dataset.x];
+  if (xHL && !xHL.hover && xHL.key === t.key && !t.zone && t.ids.length === 1) { selectComp(t.ids[0]); return; }   // second tap: open its card
+  xrefShow(t, false);
+  if (!t.ids.every(id => id === 'housing' || id === 'frame')) setCover(true);
+  if (!xrefInView(t.ids)) { if (t.ids.length === 1 && !t.zone) focusComp(t.ids[0]); else focusBox(compBox(t.ids), 12, 46); }
+  const names = t.ids.map(partName);
+  toast(t.zone ? `${ZONES[t.zone].name}：模型上亮起的 ${t.ids.length} 個零件` + (zonesOn ? '' : '和區域框')
+    : t.ids.length === 1 ? `${names[0]}：已在模型上標示。再點一次這個名稱，打開它的說明` : `已在模型上標示：${names.join('、')}`, 3600);
+}
+info.addEventListener('pointerover', e => {
+  const el = e.pointerType === 'mouse' && e.target.closest('.xref');
+  if (el && !(xHL && !xHL.hover)) xrefShow(xrefList[+el.dataset.x], true);
+});
+info.addEventListener('pointerout', e => {
+  const el = e.pointerType === 'mouse' && e.target.closest('.xref');
+  if (el && !el.contains(e.relatedTarget) && xHL && xHL.hover) xrefClear();
+});
 info.addEventListener('click', e => {
-  if (e.target.closest('#infoClose')) closeInfo();
+  if (e.target.closest('.xref')) xrefTap(e.target.closest('.xref'));
+  else if (e.target.closest('#infoClose')) closeInfo();
   else if (e.target.closest('#infoLink')) { loadModel(e.target.closest('#infoLink').dataset.link); toast(`已切換到 ${$('#modelSel').selectedOptions[0].textContent}，用上方的機種選單可以回到 rack`); }
   else if (e.target.closest('#prevC') || e.target.closest('#nextC')) {
     const dir = e.target.closest('#nextC') ? 1 : -1;
@@ -3681,7 +3848,7 @@ function renderPanel() {
   let h = '';
   if (mode === 'explore') {
     const n = visited.size, N = DEFS.length;
-    h += `<div><h3>探索模式</h3><p class="lead">點擊模型上的零件，或從下面的清單選。認識全部 ${N} 個零件，就完成${M.noun || '這台電源'}的拆解。</p></div>
+    h += `<div><h3>探索模式</h3><p class="lead">點擊模型上的零件，或從下面的清單選。認識全部 ${N} 個零件，就完成${M.noun || '這台電源'}的拆解。說明卡裡畫虛線的名稱，點一下會在模型上標出那個零件或區域。</p></div>
       <div class="prog"><div class="bar"><i style="width:${n / N * 100}%"></i></div><span class="mono">${n} / ${N}</span></div>
       <button class="btn primary" id="tourBtn">沿能量路徑導覽</button>`;
     if (M.exploreNote) h += M.exploreNote();
@@ -6741,7 +6908,9 @@ function applyLabels() {
   const q = mode === 'quiz';
   for (const id in comps) {
     const cp = comps[id], sub = !q && (labelMode === 2 || selIds.has(id));
-    cp.label.visible = !q && labelMode === 1;
+    const x = !q && !!xHL && !xHL.zone && xHL.set.has(id);   // a part named in the card and tapped there
+    cp.label.visible = !q && (labelMode === 1 || x);
+    if (cp.label.element.classList.contains('xon') !== x) cp.label.element.classList.toggle('xon', x);
     for (const s of cp.subs) s.visible = sub;
   }
 }
@@ -6750,6 +6919,7 @@ function homePos() { return HOME_P.clone().sub(HOME_T).multiplyScalar(camera.asp
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
 function setMode(m) {
   if (benchStale && m !== mode) rebuildFixture();
+  xrefClear();
   mode = m;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   const scopeOn = m === 'flow' || m === 'ats' || m === 'fw' || m === 'test';
@@ -6796,6 +6966,7 @@ function loadModel(key, { fromIntro = false } = {}) {
     return;
   }
   glbPending = null; if ($("#glbPill").className !== "err") $("#glbPill").hidden = true;
+  xHL = null;
   M = next;
   const H = M.home || HOME0, moved = HOME_P.toArray().join() !== H.pos.join() || HOME_T.toArray().join() !== H.target.join();
   HOME_P.set(...H.pos); HOME_T.set(...H.target);
@@ -7141,10 +7312,12 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 
 function updateHighlights() {
   const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+  if (xHL && time > xHL.until) xrefClear();
   for (const id in comps) {
     const cp = comps[id]; let col = null, k = 0;
     const fl = flashes[id];
     if (fl && fl.until > time) { col = fl.color; k = 0.55 + 0.35 * Math.sin(time * 14); }
+    else if (xHL && xHL.set.has(id)) { col = cp.zoneColor; k = 0.3 + 0.45 * pulse; }
     else if (selIds.has(id)) { col = cp.zoneColor; k = 0.18 + 0.22 * pulse; }
     else if (hoverId === id && mode !== 'quiz') { col = cp.zoneColor; k = 0.28; }
     else if (hoverId === id && mode === 'quiz' && quiz.state === 'ask') { col = WHITE; k = 0.12; }
