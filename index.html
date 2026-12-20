@@ -7022,13 +7022,35 @@ function resize() {
   const tb = $('#topbar').getBoundingClientRect();
   document.documentElement.style.setProperty('--top', Math.round(tb.bottom + 12) + 'px');
   const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if (!w || !h) return;
   renderer.setSize(w, h, false); labelRenderer.setSize(w, h);
+  // turning the tablet: keep the model framed the way homePos() frames it for that shape of screen
+  const k = a => a < 1 ? 2.0 : a < 1.4 ? 1.5 : 1.3, f = k(w / h) / k(camera.aspect);
+  if (f !== 1 && !camTween) {
+    const off = camera.position.clone().sub(controls.target);
+    off.setLength(clamp(off.length() * f, controls.minDistance, controls.maxDistance));
+    camera.position.copy(controls.target).add(off);
+  }
   camera.aspect = w / h;
   applyViewShift(true);
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
-window.addEventListener('orientationchange', () => { resize(); setTimeout(resize, 350); });
+// Chrome on iPad (WebKit bug 238152) can keep laying the page out at the portrait width after turning to landscape,
+// which leaves the right third of the screen undrawn. Changing the viewport tag makes WebKit lay the page out again;
+// then measure a few more times while the new size settles.
+let lastTurn = -1e9;
+function afterTurn() {
+  const now = performance.now(); if (now - lastTurn < 500) return; lastTurn = now;
+  const vp = document.querySelector('meta[name="viewport"]');
+  if (vp) { const c = vp.content; vp.content = c + ', minimum-scale=1'; requestAnimationFrame(() => { vp.content = c; }); }
+  window.scrollTo(0, 0);
+  for (const t of [0, 120, 350, 700, 1200]) setTimeout(resize, t);
+}
+window.addEventListener('orientationchange', afterTurn);
+if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', afterTurn);
+{ const mq = matchMedia('(orientation: landscape)'); if (mq.addEventListener) mq.addEventListener('change', afterTurn); else if (mq.addListener) mq.addListener(afterTurn); }
+if (window.visualViewport) visualViewport.addEventListener('resize', () => resize());
 if (window.ResizeObserver) new ResizeObserver(() => resize()).observe($('#topbar'));
 // iOS Safari zooms the whole page on a pinch outside the 3D view, and the fixed layout then sits off screen
 document.addEventListener('gesturestart', e => e.preventDefault());
