@@ -520,9 +520,10 @@ function fetchB64Parse(all) {
   for (let i = 0; i < s.length; i++) buf[i] = s.charCodeAt(i);
   return buf.buffer;
 }
-const BENCH_GLB = 'models/bench.glb';   // the TE bench of the 52 V unit (key 'bench')
+const BENCH_GLB = { bench: 'models/bench.glb', bench800: 'models/bench_dc800.glb' };   // TE benches: 52 V unit, 800 V unit
+const isBench = key => key in BENCH_GLB;
 function fetchGlb(key) {
-  const file = key === 'bench' ? BENCH_GLB : MODELS[key] && MODELS[key].glb;
+  const file = isBench(key) ? BENCH_GLB[key] : MODELS[key] && MODELS[key].glb;
   if (!file) return Promise.resolve(null);
   const alt = (window.PSU_ASSETS || {})[file], url = alt ? alt.url || alt : file;
   return glbReq[key] || (glbReq[key] = new Promise(res => {
@@ -533,16 +534,16 @@ function fetchGlb(key) {
         $('#glbPill').hidden = true; loadModel(key); toast('高細節模型下載完成，已換上 Blender 模型');
       }
       // the bench: swap it in now while it is hidden, or when the TE tab is next opened
-      if (key === 'bench' && g && ROOT && M.tests && wantGlb(M) && !benchHq) { if (mode === 'test') benchStale = true; else rebuildFixture(); }
+      if (isBench(key) && g && ROOT && M.tests && TE_SETS[M.tests].bench === key && wantGlb(M) && !benchHq) { if (mode === 'test') benchStale = true; else rebuildFixture(); }
     };
     const fail = err => {
       console.warn('High-quality model not available, using the built-in one:', url, err);
       glbErr[key] = (err && (err.message || err.type)) || String(err); glbDone[key] = null; res(null);
-      if (key !== 'bench' && (!ROOT || M.key === key) && quality === 'high') glbFailNote(glbErr[key], alt && alt.b64 ? [url] : []);
+      if (!isBench(key) && (!ROOT || M.key === key) && quality === 'high') glbFailNote(glbErr[key], alt && alt.b64 ? [url] : []);
       updateQualityBtn();
     };
-    if (alt && alt.b64) fetchB64Glb(url, alt.size, key === 'bench').then(buf => gltfLoader.parse(buf, '', ok, e => fail(new Error('解析：' + ((e && e.message) || e))))).catch(fail);
-    else gltfLoader.load(url, ok, e => { if (key !== 'bench' && e.lengthComputable && e.total) glbProgress(e.loaded / e.total); }, fail);
+    if (alt && alt.b64) fetchB64Glb(url, alt.size, isBench(key)).then(buf => gltfLoader.parse(buf, '', ok, e => fail(new Error('解析：' + ((e && e.message) || e))))).catch(fail);
+    else gltfLoader.load(url, ok, e => { if (!isBench(key) && e.lengthComputable && e.total) glbProgress(e.loaded / e.total); }, fail);
   }));
 }
 // a failed load stays on screen (above the start screen too) until clicked, with what each file request gave
@@ -2532,7 +2533,7 @@ const MODEL_R = {
   },
 };
 const MODELS = { crps12: MODEL_A, dc52: MODEL_B, dc800: MODEL_D, bbu: MODEL_C, rack: MODEL_R };
-MODEL_B.tests = true; // the TE bench (test plan) is written for the 4.4 kW / 52 V unit
+MODEL_B.tests = 'dc52'; MODEL_D.tests = 'dc800'; // which TE bench set (TE_SETS) a model uses: test plan, fixture, instruments
 
 /* ================= MODEL STATE ================= */
 let M = MODEL_A, DEFS = [], DEF = {}, STAGES = [], STAGE_COLORS = [], stageCol = [];
@@ -2760,6 +2761,7 @@ function buildModel() {
   // TE bench: probe / instrument hookup points, shown for the selected test item
   teGroup = null; teProbe = {};
   if (M.tests) {
+    teUse(M.tests);
     teGroup = new THREE.Group(); teGroup.visible = false; ROOT.add(teGroup);
     for (const k in TE_PROBES) {
       const [t, x, y, z] = TE_PROBES[k];
@@ -3970,7 +3972,7 @@ function nextQuestion() { quiz.i++; quiz.state = quiz.i >= quiz.list.length ? 'd
 /* ================= TE TEST BENCH (4.4 kW / 52 V) =================
    Every item of the TE test plan can be run on a DUT sample. Samples hide defects; a defect changes
    what its tests measure. A FAIL leads to diagnosis (click the guilty part in 3D) and a part swap. */
-const TE_CATS = {
+const TE_CATS_52 = {
   IN:  { n: '輸入特性', en: 'Input', c: '#ffb547', eq: '可程控 AC 電源、功率分析儀、電子負載、示波器 + 電流探棒',
          tip: '輸入測項在 200 / 230 / 277 Vac 三個電壓點做。湧浪電流要在電壓峰值（90° / 270°）上電，才是最壞情況。' },
   ATS: { n: 'ATS 雙路切換', en: 'ATS', c: '#ffd166', eq: '兩台可程控 AC 電源（可設相位與斷電角度）、示波器、高壓差動探棒',
@@ -3992,7 +3994,7 @@ const TE_CATS = {
   SYS: { n: '機櫃 BBU 系統', en: 'System', c: '#5ad1ff', eq: '機櫃電源架、BBU、多台 PSU、示波器、伺服器負載',
          tip: '同時量匯流排電壓、每台 PSU 的電流和 BBU 電流，觸發點設在 AC 斷電那一刻。' },
 };
-const TE_PROBES = {
+const TE_PROBES_52 = {
   acA:    ['Feed A：AC 電源 A 輸出', -18.1, 0.75, -1.8],
   acB:    ['Feed B：AC 電源 B 輸出', -18.1, 2.3, -1.8],
   iin:    ['電流探棒（分接盒 L 線）', -17.0, 1.25, 0.4],
@@ -4023,7 +4025,7 @@ const TE_PROBES = {
   bbu:    ['外部輸入：BBU', 24.45, 2.0, 2.2],
   psu2:   ['外部輸入：並聯 PSU #2–#4', 25.25, 2.2, 3.0],
 };
-const TE_DEFECTS = {
+const TE_DEFECTS_52 = {
   bulk:  { n: 'Bulk 電容容量衰退', parts: ['bulk'], hint: 'AC 中斷時，是哪個零件在撐住輸出？',
            ex: 'Bulk 電容從 1500 µF 掉到約 950 µF（老化或錯料），保持時間只剩約 7 ms，比 ATS 約 8 ms 的切換時間還短，切換時輸出就掉了。' },
   esr:   { n: '輸出電容 ESR 偏高', parts: ['outcap'], hint: '漣波和負載階躍的電壓跌落，主要由輸出端哪個零件決定？',
@@ -4052,7 +4054,7 @@ const TE_DEFECTS = {
   fxsense: { n: '電壓量測線接錯位置', parts: ['fx:fx_kelvin'], fixture: true, hint: 'PSU 的電壓沒問題，問題在你量在哪裡。',
            ex: '電壓表的量測線接在負載接線柱上，沒有接 Kelvin 端子。量到的電壓包含 85 A 流過治具銅排、分流器和接點的壓降（約 0.4 V），所以 Vout 看起來偏低、負載調整率超標。' },
 };
-const TE_SAMPLES = [
+const TE_SAMPLES_52 = [
   { k: 's1', n: '#001 · Golden 樣品', d: [], desc: '已知良品，所有測項都應該 PASS。先用它熟悉每個測項的正常波形。' },
   { k: 's2', n: '#014 · EVT 樣品', d: ['bulk', 'esr'] },
   { k: 's3', n: '#027 · EVT 樣品', d: ['relay', 'shunt'] },
@@ -4065,7 +4067,7 @@ const TE_SAMPLES = [
 ];
 
 /* ---------- test fixture board (load board behind the PSU's output end) ---------- */
-const FIX_DEFS = [
+const FIX_DEFS_52 = [
   { id: 'fx_bus', name: '匯流排插刀', en: 'Busbar Blades · 52 V / RTN', tests: ['OUT-01', 'OUT-02', 'OUT-12', 'OUT-13', 'EFF-01'],
     desc: '兩片銅插刀代替機櫃的 52 V / RTN 匯流排，PSU 尾端的銅夾直接夾住它，再經治具銅排接到分流器和負載接線柱。',
     specs: [['額定', '≥ 120 A 連續'], ['材料', '紫銅鍍錫'], ['接觸電阻', '< 0.1 mΩ（每個接點）']],
@@ -4140,10 +4142,9 @@ const FIX_DEFS = [
     specs: [['頻寬', '500 MHz（可限制在 20 MHz）'], ['ADC', '8-bit，滿刻度 8 格'], ['輸入', '1 MΩ / 50 Ω，AC / DC 耦合']],
     tip: '示波器的「探棒倍率」只是告訴示波器要把讀值乘幾倍，不會改變實際接法。接同軸線卻設 10×，讀值就大 10 倍；接 10× 探棒卻設 1×，讀值就只剩 1/10。' },
 ];
-const FIX = Object.fromEntries(FIX_DEFS.map(d => [d.id, d]));
 // what the AC sources are set to for each test item: [voltage, frequency, state on|off|seq, note]
 const AC_STD = ['230.0 V', '50.00 Hz', 'on', '100% 負載'], AC_STBY = ['230.0 V', '50.00 Hz', 'on', '待命'], AC_OFF = ['—', '', 'off', '輸出關閉'];
-const TE_AC = {
+const TE_AC_52 = {
   'IN-01': [['200–277 V', '50.00 Hz', 'seq', '電壓掃描 3 點'], AC_STBY], 'IN-02': [['230.0 V', '47–63 Hz', 'seq', '頻率掃描 4 點'], AC_STBY],
   'IN-03': [['200.0 V', '50.00 Hz', 'on', '最低輸入、滿載'], AC_STBY], 'IN-04': [['277.0 V', '50.00 Hz', 'seq', '在 90° 上電'], AC_OFF], 'IN-05': [['277.0 V', '50.00 Hz', 'seq', '斷電 1 s 再上電'], AC_OFF],
   'IN-06': [['230.0 V', '50.00 Hz', 'on', '20% 負載'], AC_STBY], 'IN-07': [['230.0 V', '50.00 Hz', 'on', '20% 負載'], AC_STBY],
@@ -4158,8 +4159,8 @@ const TE_AC = {
   'EMC-10': [['230.0 V', '50.00 Hz', 'seq', '驟降 / 中斷程序'], ['230.0 V', '50.00 Hz', 'seq', '驟降 / 中斷程序']],
   'SYS-01': [['230.0 V', '50.00 Hz', 'seq', '斷電'], AC_STBY], 'SYS-02': [['230.0 V', '50.00 Hz', 'seq', '兩路同時斷電'], ['230.0 V', '50.00 Hz', 'seq', '兩路同時斷電']], 'SYS-03': [['230.0 V', '50.00 Hz', 'seq', '恢復供電'], ['230.0 V', '50.00 Hz', 'seq', '恢復供電']],
 };
-function teAcFor(id) {
-  if (TE_AC[id]) return TE_AC[id];
+function teAcFor52(id) {
+  if (TE_AC_52[id]) return TE_AC_52[id];
   const cat = id.split('-')[0];
   if (cat === 'SAF' && !['SAF-06', 'SAF-07'].includes(id)) return [['—', '', 'off', '改接安規測試器'], ['—', '', 'off', '改接安規測試器']];
   if (cat === 'THM') return [['200.0 V', '50.00 Hz', 'on', '最差情況：低壓滿載'], AC_STBY];
@@ -4167,7 +4168,7 @@ function teAcFor(id) {
   return [AC_STD, AC_STBY];
 }
 // power-analyzer readout for the selected item (input side)
-function tePaFor(id, ac) {
+function tePaFor52(id, ac) {
   const src = ac[0][2] !== 'off' ? ac[0] : ac[1];
   if (src[2] === 'off') return null;
   const V = parseFloat(src[0]), r = teS().res[id];
@@ -4175,9 +4176,10 @@ function tePaFor(id, ac) {
   const pf = id === 'IN-06' || id === 'IN-07' ? (r && r.s.includes('PF') ? parseFloat(r.s.slice(3)) : 0.975) : P < 50 ? 0.42 : 0.998;
   return { V, P, pf, I: P / (V * pf) };
 }
+const teAcFor = id => TE_SET.acFor(id), tePaFor = (id, ac) => TE_SET.paFor(id, ac);
 let teAcTex = {}, teHp = null;
 // stacked instruments: put their name tags beside the stack instead of on top of the next box
-const FIX_LABEL_AT = { fx_acA: [-21.9, 0.75, -2.1], fx_acB: [-21.9, 2.3, -2.1], fx_pa: [-21.9, 3.75, -2.1], fx_hipot: [-20.3, 2.2, 3.4] };
+const FIX_LABEL_AT_52 = { fx_acA: [-21.9, 0.75, -2.1], fx_acB: [-21.9, 2.3, -2.1], fx_pa: [-21.9, 3.75, -2.1], fx_hipot: [-20.3, 2.2, 3.4] };
 function drawAcDisplay(g, W, H, label, st) {
   const [v, f, s, note] = st, col = s === 'off' ? '#ff5d6c' : s === 'seq' ? '#ffc46b' : '#5dff9a';
   g.fillStyle = '#05101a'; g.fillRect(0, 0, W, H);
@@ -4190,8 +4192,8 @@ function drawAcDisplay(g, W, H, label, st) {
 }
 function drawPaDisplay(g, W, H, pa) {
   g.fillStyle = '#060c14'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#7f93a8'; g.font = '600 22px "JetBrains Mono", monospace'; g.fillText('POWER ANALYZER · CH1 INPUT', 18, 32);
-  const rows = pa ? [['U', `${fx(pa.V, 1)} V`], ['I', `${fx(pa.I, pa.I < 1 ? 3 : 2)} A`], ['P', pa.P >= 1000 ? `${fx(pa.P / 1000, 3)} kW` : `${fx(pa.P, 1)} W`], ['λ', fx(pa.pf, 3)]] : [['U', '---'], ['I', '---'], ['P', '---'], ['λ', '---']];
+  g.fillStyle = '#7f93a8'; g.font = '600 22px "JetBrains Mono", monospace'; g.fillText(TE_SET.paTitle, 18, 32);
+  const rows = pa ? [['U', `${fx(pa.V, 1)} V`], ['I', `${fx(pa.I, pa.I < 1 ? 3 : 2)} A`], ['P', pa.P >= 1000 ? `${fx(pa.P / 1000, pa.P >= 10000 ? 2 : 3)} kW` : `${fx(pa.P, 1)} W`], pa.r4 || ['λ', fx(pa.pf, 3)]] : [['U', '---'], ['I', '---'], ['P', '---'], ['λ', '---']];
   rows.forEach(([k, v], i) => { const x = 18 + (i % 2) * (W / 2), y = 86 + Math.floor(i / 2) * 62; g.fillStyle = '#5ad1ff'; g.font = '700 26px "JetBrains Mono", monospace'; g.fillText(k, x, y); g.fillStyle = '#e6edf3'; g.font = '700 38px "JetBrains Mono", monospace'; g.fillText(v, x + 34, y); });
 }
 // bench scope: OUT-04 shows the player's settings; other waveform items show their last trace, one band per channel
@@ -4210,7 +4212,7 @@ function drawScopeDisplay(g, W, H, id) {
   g.fillStyle = st[1]; g.fillRect(W - 96, 7, 86, 26); g.fillStyle = '#04090d'; g.fillText(st[0], W - 90, 27);
   g.font = '600 17px "JetBrains Mono", monospace';
   g.fillStyle = '#ffd166';
-  g.fillText(c ? `CH1 ${c.scale ? scDiv(+c.scale) : '--'}  ${c.bw ? (c.bw === 'full' ? 'FULL' : 'BWL20M') : '--'}  ${c.coup || '--'}  ${c.term ? (c.term === '1M' ? '1MΩ' : '50Ω') : '--'}  ${c.ratio ? c.ratio + 'X' : '--'}` : 'SCOPE · 4 CH · 500 MHz', 12, 27);
+  g.fillText(c ? `CH1 ${c.scale ? scDiv(+c.scale) : '--'}  ${c.bw ? (c.bw === 'full' ? 'FULL' : `BWL${c.bw}M`) : '--'}  ${c.coup || '--'}  ${c.term ? (c.term === '1M' ? '1MΩ' : '50Ω') : '--'}  ${c.ratio ? c.ratio + 'X' : '--'}` : 'SCOPE · 4 CH · 500 MHz', 12, 27);
   if (!r || !r.plot || r.plot.k !== 'lanes') { g.fillStyle = '#55606c'; g.fillText(used ? (running ? 'ACQUIRING…' : 'WAITING FOR TRIGGER') : 'NO SIGNAL', gx + 12, top + gh / 2); return; }
   const L = r.plot.lanes.slice(0, 4), cols = ['#ffd166', '#2fd4b5', '#5ad1ff', '#ff6bd6'];
   L.forEach((ln, i) => {
@@ -4226,21 +4228,21 @@ function teUpdateAc() {
   if (!teAcTex.A || !TE) return;
   const id = tst.view === 'hptut' ? TUTS[hpt.tut].id : tst.sel || 'IN-01', ac = teAcFor(id); // a walkthrough shows the item it teaches
   const paint = (t, fn) => { const g = t.cv.getContext('2d'); fn(g, t.cv.width, t.cv.height); t.tex.needsUpdate = true; };
-  paint(teAcTex.A, (g, W, H) => drawAcDisplay(g, W, H, 'AC SOURCE A · FEED A', ac[0]));
-  paint(teAcTex.B, (g, W, H) => drawAcDisplay(g, W, H, 'AC SOURCE B · FEED B', ac[1]));
+  paint(teAcTex.A, (g, W, H) => drawAcDisplay(g, W, H, TE_SET.scr[0], ac[0]));
+  if (teAcTex.B) paint(teAcTex.B, (g, W, H) => drawAcDisplay(g, W, H, TE_SET.scr[1], ac[1]));
   paint(teAcTex.pa, (g, W, H) => drawPaDisplay(g, W, H, tePaFor(id, ac)));
   if (teAcTex.scope) paint(teAcTex.scope, (g, W, H) => drawScopeDisplay(g, W, H, id));
   if (!teHp || !teHp.tex) return;
   // hi-pot wiring follows the player's HV / RETURN choice (or the tutorial's progress); line cords come off while a hi-pot item is up
   const tut = tst.view === 'hptut' ? hpt : null, gc = !!tut && hpt.tut === 'gc';
   const it = TE.byId[id], hp = !!tut || !!(it && it.hp), c = tut ? tut.cfg : (hp && tst.hp[id]) || {};
-  const ENDS = { pri: ['plugA', 'plugB'], L: ['plugA'], feedA: ['plugA'], feedB: ['plugB'], sec: ['sec'], pe: ['pe'] };
-  const on = gc ? { hv: tut.leads === 'A' ? ['plugA'] : tut.leads === 'B' ? ['plugB'] : [], ret: tut.leads ? ['pe'] : [] }
+  const ENDS = TE_SET.hpEnds;
+  const on = gc ? TE_SET.gcLeads[tut.leads] || { hv: [], ret: [] }
     : tut ? { hv: tut.leads ? ENDS.pri : [], ret: tut.leads ? ENDS.sec : [] } : { hv: hp ? ENDS[c.hv] || [] : [], ret: hp ? ENDS[c.ret] || [] : [] };
   for (const role of ['hv', 'ret']) for (const e in teHp[role]) teHp[role][e].visible = on[role].includes(e);
   teHp.acCords.forEach(m => { m.visible = tut ? !tut.unplugged : !hp; });
   const used = [...on.hv, ...on.ret];
-  teHp.plugs[0].visible = tut ? tut.short : used.includes('plugA'); teHp.plugs[1].visible = tut ? tut.short : used.includes('plugB');
+  teHp.plugs.forEach((p, k) => { if (p) p.visible = tut ? tut.short : used.includes(k ? 'plugB' : 'plugA'); });
   teHp.secBar.visible = tut ? tut.secShort : used.includes('sec');
   const S = teS(), running = tut ? tut.running : tst.run && tst.run.id === id, inv = !tut && tst.lastInv && tst.lastInv.id === id ? tst.lastInv.r : null, r = !tut && S.res[id];
   paint(teHp.tex, (g, W, H) => {
@@ -4253,7 +4255,7 @@ function teUpdateAc() {
       g.fillStyle = c.cur ? '#ffd166' : '#55606c'; g.font = '700 58px "JetBrains Mono", monospace';
       g.fillText(running || tut.status === 'PASS' ? `${tut.read} mΩ` : `GB ${c.cur ? fx(+c.cur, 1) : '--.-'} A`, 18, 108);
       g.fillStyle = '#c6d1dc'; g.font = '600 24px "JetBrains Mono", monospace';
-      g.fillText(`LIMIT ${c.lim || '---'} mΩ   TIME ${c.time || '---'} s`, 18, 152); g.fillText(`${c.wire ? '4-WIRE' : '--'}   ${tut.leads ? 'PE ' + tut.leads + ' → CHASSIS' : ''}`, 18, 186);
+      g.fillText(`LIMIT ${c.lim || '---'} mΩ   TIME ${c.time || '---'} s`, 18, 152); g.fillText(`${c.wire ? '4-WIRE' : '--'}   ${TE_SET.gcTxt[tut.leads] || ''}`, 18, 186);
       return;
     }
     g.fillStyle = hp && c.v ? '#ff8f9a' : '#55606c'; g.font = '700 58px "JetBrains Mono", monospace';
@@ -4288,15 +4290,16 @@ function buildFixture() {
     g.setLineDash([12, 8]); g.strokeRect(PX(18.9), PY(-0.7), PX(22.6) - PX(18.9), PY(0.95) - PY(-0.7)); g.strokeRect(PX(21.8), PY(2.0), PX(23.9) - PX(21.8), PY(3.6) - PY(2.0)); g.setLineDash([]);
     g.fillStyle = '#e5c02b'; g.fillRect(PX(24.0), PY(-0.55), 150, 60); g.fillStyle = '#111'; g.font = '700 20px "JetBrains Mono", monospace'; g.fillText('HIGH', PX(24.0) + 12, PY(-0.55) + 24); g.fillText('CURRENT', PX(24.0) + 12, PY(-0.55) + 48);
   });
-  const eloadTex = () => canvasTex(512, 192, (g, W, H) => { g.fillStyle = '#071510'; g.fillRect(0, 0, W, H); g.fillStyle = '#5dff9a'; g.font = '700 60px "JetBrains Mono", monospace'; g.fillText('52.00 V', 24, 78); g.fillText('85.00 A', 24, 160); g.fillStyle = '#9fb0c2'; g.font = '600 22px "JetBrains Mono", monospace'; g.fillText('CC', 420, 40); });
+  const eloadTex = () => canvasTex(512, 192, (g, W, H) => { g.fillStyle = '#071510'; g.fillRect(0, 0, W, H); g.fillStyle = '#5dff9a'; g.font = '700 60px "JetBrains Mono", monospace'; const d8 = TE_SET.key === 'dc800'; g.fillText(d8 ? '49.00 V' : '52.00 V', 24, 78); g.fillText(d8 ? '600.0 A' : '85.00 A', 24, 160); g.fillStyle = '#9fb0c2'; g.font = '600 22px "JetBrains Mono", monospace'; g.fillText('CC', 420, 40); });
   const dispTex = (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; return { cv, tex }; };
-  teAcTex = { A: dispTex(512, 240), B: dispTex(512, 240), pa: dispTex(512, 220), scope: dispTex(512, 300) };
+  teAcTex = { A: dispTex(512, 240), B: TE_SET.scr[1] ? dispTex(512, 240) : null, pa: dispTex(512, 220), scope: dispTex(512, 300) };
   teHp = { acCords: [], hv: {}, ret: {}, plugs: [], secBar: null, beacon: null, tex: dispTex(512, 256) };
   const SX = -19.6, SZ = -3.6, FZ = SZ + 1.5; // AC stack centre and its front face (faces +z)
   const HX = -19.6, HZ = 3.4, HF = HZ + 1.2;   // hi-pot tester and its front face
-  const glb = wantGlb(M) && glbDone.bench;
+  const glb = wantGlb(M) && glbDone[TE_SET.bench];
   benchHq = !!glb; benchStale = false;
-  if (glb) fixtureFromGlb(glb, part, silkTex(), eloadTex());
+  if (glb) fixtureFromGlb(glb, part, (TE_SET.key === 'dc800' ? silkTex800 : silkTex)(), eloadTex());
+  else if (TE_SET.key === 'dc800') bench800Proc({ B, Cy, tube, part, eloadTex, HX, HZ, HF });
   else {
   // board: aluminium base, standoffs and a blue fixture PCB with silkscreen (x 17.2–25.9, z −4…4)
   G = fixRoot;
@@ -4412,12 +4415,21 @@ function buildFixture() {
   teHp.secBar = B(0.25, 0.22, 2.7, C.copper, 17.6, 2.32, 0.1, COPPER); teHp.secBar.visible = false;
   }
   G = fixRoot;
-  const ends = { plugA: [-16.15, 2.0, -0.9], plugB: [-16.15, 2.0, -2.6], sec: [17.6, 2.45, 0.1], pe: [-15.3, 1.0, 3.1] };
+  const d8 = TE_SET.key === 'dc800';
+  // where each hi-pot / ground-bond lead ends: the 800 V bench has one HV test port, the PE blade window and the top cover
+  const ends = d8 ? { plugA: [20.9, 2.85, -2.4], sec: [18.3, 1.85, 1.8], pe: [-16.3, 1.3, 3.2], peb: [17.1, 3.0, -1.7], cover: [-6, 4.45, 3.0] }
+    : { plugA: [-16.15, 2.0, -0.9], plugB: [-16.15, 2.0, -2.6], sec: [17.6, 2.45, 0.1], pe: [-15.3, 1.0, 3.1] };
   for (const [role, jx, col, dz] of [['hv', HX + 1.1, 0xd23b3b, 0], ['ret', HX + 1.35, 0x1a1b1e, 0.18]]) {
     const J = [jx, 1.05, HF + 0.14];
     for (const e in ends) {
       const [ex, ey, ez] = ends[e];
-      const pts = e === 'sec' ? [J, [jx + 0.4, 0.3, HF + 0.6 + dz], [-15, 0.22, 5.0 + dz], [0, 0.22, 5.0 + dz], [15.5, 0.22, 4.7 + dz], [17.6, 1.5, 2.6], [17.6, 2.5, 0.7 + dz], [ex, ey, ez]]
+      const front = [J, [jx + 0.4, 0.3, HF + 0.6 + dz], [-15, 0.22, 5.0 + dz], [0, 0.22, 5.0 + dz], [15.5, 0.22, 4.9 + dz]];   // along the bench front
+      const pts = d8 ? (e === 'plugA' ? [J, [jx + 0.5, 0.4, HF + 0.5 + dz], [-17.6, 0.22, 3.6 + dz], [-17.8, 0.22, -4.6 - dz], [0, 0.22, -4.7 - dz], [15.5, 0.22, -4.7 - dz], [18.6, 0.4, -4.6 - dz], [20.6, 2.0, -4.4], [20.9, 3.1, -3.4], [ex, ey, ez]]
+          : e === 'sec' ? [...front, [17.8, 1.0, 4.4], [18.3, 2.3, 3.4], [ex, ey + 0.1, 2.6], [ex, ey, ez]]
+          : e === 'peb' ? [...front, [16.6, 1.6, 4.3], [17.0, 3.4, 3.0], [17.15, 3.5, 0.5], [17.1, 3.3, -1.2], [ex, ey, ez]]
+          : e === 'cover' ? [J, [jx + 0.5, 0.5, HF + 0.3], [-14, 0.3, 4.7 + dz], [-7, 0.4, 4.5 + dz], [-6.3, 2.5, 4.2], [-6.1, 4.6, 3.6], [ex, ey, ez]]
+          : [J, [jx + 0.5, 0.4, HF + 0.2], [-16.8, 0.6, 3.9 + dz], [ex, ey, ez]])
+        : e === 'sec' ? [J, [jx + 0.4, 0.3, HF + 0.6 + dz], [-15, 0.22, 5.0 + dz], [0, 0.22, 5.0 + dz], [15.5, 0.22, 4.7 + dz], [17.6, 1.5, 2.6], [17.6, 2.5, 0.7 + dz], [ex, ey, ez]]
         : e === 'pe' ? [J, [jx + 0.5, 0.4, HF + 0.2], [-16.4, 0.6, 3.8 + dz], [ex, ey, ez]]
         : [J, [jx + 0.5, 0.5, HF], [-17.3, 1.1, 1.4 + dz], [-16.7, 1.9, ez + 0.4], [ex, ey, ez]];
       const m = tube(pts, 0.05, col); m.visible = false; teHp[role][e] = m;
@@ -4431,18 +4443,160 @@ function buildFixture() {
       o.userData.comp = 'fx:' + id; fixPick.push(o);
       if (o.material.emissive) { o.userData.baseE = o.material.emissive.clone(); o.userData.baseI = o.material.emissiveIntensity; fc.meshes.push(o); } // unlit screens don't glow
     });
-    const b = new THREE.Box3().setFromObject(fc.group), at = FIX_LABEL_AT[id];
+    const b = new THREE.Box3().setFromObject(fc.group), at = TE_SET.labelAt[id];
     fc.label = css2d('lbl', `<i style="background:${FIX[id].kind ? '#5ad1ff' : '#ffb547'}"></i>${FIX[id].name}`, at ? new THREE.Vector3(...at) : new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y + 0.35, (b.min.z + b.max.z) / 2), fixRoot);
   }
   G = prevG;
   teUpdateAc();
+}
+/* 800 V bench, simple model: DC source + power analyzer and the electronic load behind the board, a blind-mate
+   receptacle where the 52 V bench has busbar blades, an orange HV interface box between the DC source and the receptacle */
+const silkTex800 = () => canvasTex(1024, 1037, (g, W, H) => {
+  const PX = x => (x - 18) / 7.9 * 1024, PY = z => (z + 4) / 8 * 1037;
+  g.fillStyle = '#163a6b'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.fillStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3;
+  g.font = '700 26px "JetBrains Mono", monospace'; g.fillText('PSU-30K-800V', PX(22.7), PY(-2.05)); g.fillText('TEST FIXTURE REV A', PX(22.7), PY(-1.7));
+  g.font = '600 20px "JetBrains Mono", monospace';
+  [['+50V / RTN  700A', 18.2, 0.45], ['CAP BANK 0/30/60mF', 19.2, -1.2], ['K1 K2', 23.1, -0.05], ['RS-485 / I2C', 24.2, -0.55], ['LOAD+ LOAD-', 22.9, 3.3],
+   ['Vout+ Vout- KELVIN', 18.15, 3.95], ['RIPPLE 0.1uF', 19.95, 3.3], ['SHORT', 21.9, 3.15], ['EXT 50V', 24.4, 2.9], ['RESET  SYNC_START  A0-A3', 22.3, -3.95]].forEach(([t, x, z]) => g.fillText(t, PX(x), PY(z)));
+  g.strokeStyle = '#ff7a2a'; g.setLineDash([14, 8]); g.lineWidth = 4; g.strokeRect(PX(18.1), PY(-3.98), PX(21.7) - PX(18.1), PY(-1.45) - PY(-3.98)); g.setLineDash([]);
+  g.fillStyle = '#ff7a2a'; g.font = '700 20px "JetBrains Mono", monospace'; g.fillText('DANGER 800 VDC', PX(18.25), PY(-1.15));
+});
+function bench800Proc({ B, Cy, tube, part, eloadTex, HX, HZ, HF }) {
+  const OR = 0xe8731a, ORD = 0xb35a14;
+  G = fixRoot;   // aluminium base, standoffs and the fixture PCB (x 18–25.9, z −4…4)
+  B(10.0, 0.25, 8.8, 0x8d949c, 21.4, 0.125, 0, METAL);
+  for (const [x, z] of [[18.4, -3.7], [25.5, -3.7], [18.4, 3.7], [25.5, 3.7]]) Cy(0.13, 0.7, C.alu, x, 0.6, z, METAL);
+  B(7.9, 0.1, 8, 0xffffff, 21.95, 1.0, 0, { r: 0.6, map: silkTex800() });
+  // blind-mate receptacle: orange 800 V section, signal insert, black 50 V section; slots face the PSU (−x)
+  part('fx_rcpt');
+  B(1.45, 2.65, 2.4, OR, 17.225, 1.575, -2.5, { r: 0.5 });
+  B(1.45, 2.65, 3.5, 0x1b1c1f, 17.225, 1.575, 1.75, { r: 0.55 });
+  B(0.12, 2.65, 7.4, C.steel, 18.0, 1.575, -0.1, METAL);
+  for (const z of [-3.05, -2.45]) B(0.04, 0.95, 0.14, 0x050505, 16.49, 1.5, z);
+  B(0.04, 0.6, 0.14, 0x050505, 16.49, 1.5, -1.7);
+  for (const z of [3.15, 2.85, 2.55, 2.25, 1.6, 1.3, 1.0, 0.7]) B(0.04, 1.45, 0.1, 0x050505, 16.49, 1.5, z);
+  Cy(0.15, 0.06, C.gold, 17.1, 2.93, -1.7, GOLD); Cy(0.08, 0.07, 0x050505, 17.1, 2.94, -1.7);   // PE measuring window
+  B(1.2, 0.02, 0.5, 0xe5c02b, 17.225, 2.91, -2.95);
+  part('fx_sig');
+  B(1.45, 2.65, 1.3, 0x2a2d33, 17.225, 1.575, -0.65, { r: 0.55 });
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) B(0.03, 0.07, 0.07, C.gold, 16.49, 1.15 + r * 0.25, -1.05 + k * 0.168, GOLD);
+  tube([[18.06, 1.4, -0.65], [18.6, 1.12, -1.38], [21.9, 1.12, -1.42], [22.55, 1.12, -2.3]], 0.05, 0x9aa6b2);
+  // HV interface box: contactor, 1000 V fuses, current-probe loop, shrouded probe jacks, interlocked lid
+  part('fx_hvbox');
+  B(3.2, 1.3, 2.5, OR, 19.9, 1.7, -2.85, { r: 0.5 });
+  B(3.22, 0.06, 2.52, 0x3a3f47, 19.9, 2.37, -2.85, { r: 0.5 });
+  put(SPH(0.12), 0xff3344, { e: 0xff3344, ei: 1.3 }, 18.7, 2.47, -1.9);
+  for (const [x, col] of [[19.2, 0xd23b3b], [19.6, C.black]]) Cy(0.09, 0.14, col, x, 2.45, -1.9);
+  tube([[19.95, 2.38, -3.6], [20.0, 2.78, -3.6], [20.4, 2.78, -3.6], [20.45, 2.38, -3.6]], 0.07, 0xc0392b);
+  B(0.5, 0.3, 0.26, 0x23262b, 20.2, 2.8, -3.6, { r: 0.4 });   // DC current probe on the HV+ loop
+  B(0.6, 0.05, 0.6, 0x1b1c1f, 20.9, 2.41, -2.4);              // HV test port (the shorting plug goes here)
+  B(0.3, 0.12, 0.2, C.black, 21.2, 2.45, -3.8);
+  B(0.8, 0.01, 0.5, 0xe5c02b, 19.0, 2.41, -3.4);
+  for (const z of [-3.05, -2.45]) B(0.4, 0.2, 0.18, OR, 18.12, 1.5, z);
+  // 50 V laminated busbar: RTN below, +50 V above, the shunt in the +50 V layer
+  part('fx_bus');
+  B(6.05, 0.12, 2.5, C.copper, 20.975, 1.16, 1.8, COPPER);
+  B(6.1, 0.04, 2.56, 0x2b2b2b, 20.975, 1.24, 1.8, { r: 0.6 });
+  B(2.35, 0.12, 2.5, C.copper, 19.125, 1.32, 1.8, COPPER);
+  B(2.4, 0.12, 2.5, C.copper, 22.7, 1.32, 1.8, COPPER);
+  for (const [x, z] of [[18.4, 0.8], [18.4, 2.8], [19.6, 0.8], [19.6, 2.8], [22.2, 0.8], [22.2, 2.8]]) Cy(0.09, 0.08, C.steel, x, 1.42, z, METAL, 0, 0, 6);
+  B(0.3, 0.12, 0.3, C.copper, 22.5, 1.32, 3.12, COPPER);
+  part('fx_shunt');
+  for (const x of [20.45, 21.35]) { B(0.3, 0.32, 2.5, C.copper, x, 1.42, 1.8, COPPER); Cy(0.06, 0.22, C.steel, x, 1.68, 2.9, METAL); }
+  for (const z of [1.0, 1.6, 2.2, 2.8]) B(0.6, 0.1, 0.4, 0x9a8f86, 20.9, 1.5, z, METAL);
+  part('fx_load');
+  for (const z of [1.2, 2.6]) { Cy(0.2, 1.0, C.gold, 23.6, 1.9, z, GOLD); Cy(0.32, 0.16, C.steel, 23.6, 1.46, z, METAL, 0, 0, 6); Cy(0.32, 0.16, C.steel, 23.6, 2.25, z, METAL, 0, 0, 6); }
+  Cy(0.26, 0.06, 0x2b2b2b, 23.6, 1.4, 1.2);   // the RTN stud goes through an insulated hole in the +50 V layer
+  tube([[23.6, 2.35, 2.6], [24.6, 2.5, 2.4], [25.7, 1.6, 0.5], [25.8, 1.2, -4.0], [25.6, 0.6, -6.1]], 0.2, 0xb3262d);
+  tube([[23.6, 2.35, 1.2], [24.8, 2.4, 0.8], [26.1, 1.5, -1.0], [26.2, 1.1, -4.5], [26.1, 0.6, -6.1]], 0.2, 0x1a1b1e);
+  part('fx_eload');   // three 10 kW loads stacked behind the board
+  for (let k = 0; k < 3; k++) { B(4.4, 0.9, 2.8, 0x2b3038, 24.4, 0.45 + k * 0.95, -7.6, { r: 0.5, m: 0.3 }); if (k < 2) B(1.2, 0.4, 0.03, 0x0a1a12, 23.4, 0.45 + k * 0.95, -6.19); for (let i = 0; i < 3; i++) Cy(0.1, 0.08, 0x9aa6b2, 25.0 + i * 0.4, 0.55 + k * 0.95, -6.17, METAL, Math.PI / 2); }
+  const ld = new THREE.Mesh(BOX(1.6, 0.6, 0.03), new THREE.MeshBasicMaterial({ map: eloadTex(), toneMapped: false }));
+  ld.position.set(23.4, 2.35, -6.185); G.add(ld);
+  for (const [x, col] of [[25.6, C.red], [26.1, C.black]]) Cy(0.14, 0.22, col, x, 0.5, -6.1, {}, Math.PI / 2);
+  part('fx_kelvin');
+  for (const [x, col] of [[18.6, C.red], [19.2, C.black]]) { Cy(0.17, 0.42, col, x, 1.26, 3.6, { r: 0.4 }); Cy(0.09, 0.14, C.gold, x, 1.52, 3.6, GOLD); }
+  tube([[18.06, 1.6, 2.85], [18.35, 1.75, 3.2], [18.6, 1.55, 3.6]], 0.035, 0xffd166);
+  tube([[18.06, 1.75, 1.0], [18.6, 1.85, 2.6], [19.2, 1.55, 3.6]], 0.035, 0xe6edf3);
+  part('fx_ripple');
+  Cy(0.16, 0.55, C.steel, 20.3, 1.3, 3.75, METAL, Math.PI / 2); Cy(0.21, 0.1, C.steel, 20.3, 1.3, 4.05, METAL, Math.PI / 2);
+  B(0.16, 0.1, 0.26, 0xc9a24a, 20.0, 1.1, 3.35);
+  tube([[20.3, 1.3, 4.1], [20.45, 1.0, 4.9], [22.6, 0.22, 5.5], [26.0, 0.22, 4.7], [27.5, 0.3, 3.7], [27.5, 0.4, 3.12]], 0.07, 0x30343a); // coax to scope CH1
+  part('fx_short');
+  B(1.0, 0.6, 0.8, C.alu, 22.6, 1.35, 3.6, METAL);
+  for (let i = 0; i < 5; i++) B(0.06, 0.5, 0.8, C.alu, 22.18 + i * 0.21, 1.9, 3.6, METAL);
+  B(0.32, 0.22, 0.32, C.black, 21.95, 1.16, 3.75); Cy(0.12, 0.2, 0xd23b3b, 21.95, 1.36, 3.75, { r: 0.35 });
+  part('fx_ext');
+  for (const [x, col] of [[24.6, C.red], [25.1, C.black]]) { Cy(0.2, 0.55, col, x, 1.33, 3.3, { r: 0.4 }); Cy(0.12, 0.2, C.gold, x, 1.7, 3.3, GOLD); }
+  B(0.6, 0.45, 0.42, C.blue, 24.85, 1.28, 2.6, { r: 0.4 });
+  part('fx_caps');
+  for (const z of [-0.85, -0.2]) for (let k = 0; k < 6; k++) { const x = 19.2 + k * 0.62; Cy(0.24, 0.9, 0x1e2b4a, x, 1.5, z, { r: 0.45 }); Cy(0.23, 0.03, C.alu, x, 1.96, z, METAL); }
+  for (const x of [23.1, 23.7]) B(0.5, 0.4, 0.4, C.blue, x, 1.25, -0.5, { r: 0.4 });
+  part('fx_ctrl');
+  B(0.4, 0.25, 0.3, C.black, 22.7, 1.18, -3.3); Cy(0.04, 0.38, C.steel, 22.7, 1.48, -3.25, METAL, 0.35);
+  Cy(0.14, 0.2, 0xd23b3b, 22.7, 1.2, -2.7, { r: 0.35 });
+  [0x2bd66a, 0xffb547, 0x3d8bff, 0x2bd66a].forEach((c, i) => put(SPH(0.09), c, { e: c, ei: 1.4 }, 23.3 + i * 0.4, 1.12, -3.6));
+  B(0.95, 0.15, 0.36, C.red, 25.0, 1.13, -2.85);
+  for (let i = 0; i < 4; i++) B(0.12, 0.06, 0.14, 0xffffff, 24.66 + i * 0.22, 1.23, -2.9 + (i % 2 ? 0.06 : -0.04));
+  part('fx_usb');
+  B(1.0, 0.36, 0.6, 0x23395b, 24.7, 1.23, -1.2, { r: 0.45, m: 0.3 }); B(0.6, 0.25, 0.15, C.black, 24.7, 1.18, -0.85);
+  tube([[25.2, 1.23, -1.2], [25.9, 1.0, -2.0], [26.6, 0.3, -3.5]], 0.06, 0x30343a);
+  // DC source with the power analyzer on top, both facing the board (+z)
+  part('fx_dcs');
+  B(3.6, 1.8, 2.8, 0xd5d9de, 19.0, 0.9, -7.6, { r: 0.55, m: 0.15 });
+  B(3.62, 0.08, 2.82, 0x5b6470, 19.0, 1.76, -7.6, { r: 0.5 });
+  const ds = new THREE.Mesh(BOX(1.75, 1.0, 0.03), new THREE.MeshBasicMaterial({ map: teAcTex.A.tex, toneMapped: false }));
+  ds.position.set(18.3, 1.0, -6.184); G.add(ds);
+  Cy(0.16, 0.12, 0x2b3038, 19.55, 1.15, -6.14, { r: 0.4 }, Math.PI / 2);
+  for (let i = 0; i < 3; i++) B(0.22, 0.12, 0.05, 0x3a4350, 19.4 + i * 0.3, 0.5, -6.17);
+  for (const [x, col] of [[20.1, OR], [20.45, ORD]]) Cy(0.11, 0.16, col, x, 0.45, -6.12, {}, Math.PI / 2);
+  Cy(0.16, 0.12, 0xd23b3b, 20.4, 1.45, -6.13, {}, Math.PI / 2);   // emergency stop
+  part('fx_pa');
+  B(3.4, 1.2, 2.6, 0xd5d9de, 19.0, 2.4, -7.6, { r: 0.55, m: 0.15 });
+  B(3.42, 0.08, 2.62, 0x5b6470, 19.0, 2.96, -7.6, { r: 0.5 });
+  const ps = new THREE.Mesh(BOX(1.75, 0.75, 0.03), new THREE.MeshBasicMaterial({ map: teAcTex.pa.tex, toneMapped: false }));
+  ps.position.set(18.3, 2.45, -6.284); G.add(ps);
+  for (let i = 0; i < 4; i++) Cy(0.07, 0.12, i % 2 ? C.black : C.red, 19.8 + (i % 2) * 0.22, 2.25 + Math.floor(i / 2) * 0.32, -6.24, {}, Math.PI / 2);
+  tube([[19.8, 2.25, -6.2], [19.6, 2.7, -5.0], [19.3, 2.75, -3.0], [19.2, 2.55, -1.95]], 0.035, 0xb3262d);
+  tube([[20.02, 2.25, -6.2], [19.8, 2.65, -5.0], [19.6, 2.7, -3.0], [19.6, 2.55, -1.95]], 0.035, 0x1a1b1e);
+  // 800 V input cables, DC source → HV box: removed while a hi-pot item is up (the DUT must be disconnected)
+  G = fixRoot;
+  teHp.acCords.push(tube([[20.1, 0.45, -6.02], [20.0, 0.4, -5.3], [19.6, 1.0, -4.6], [19.6, 1.5, -4.15]], 0.09, OR));
+  teHp.acCords.push(tube([[20.45, 0.45, -6.02], [20.35, 0.4, -5.3], [20.1, 1.0, -4.6], [20.1, 1.5, -4.15]], 0.09, ORD));
+  for (const x of [19.6, 20.1]) teHp.acCords.push(Cy(0.14, 0.15, 0x1b1c1f, x, 1.5, -4.17, {}, Math.PI / 2));
+  // bench oscilloscope right of the board; CH1 takes the coax from the ripple port
+  part('fx_scope');
+  const OX = 28.8, OZ = 2.0, OF = OZ + 0.95;
+  B(3.4, 2.0, 1.9, 0x3b4048, OX, 1.0, OZ, { r: 0.5, m: 0.25 });
+  B(3.42, 0.1, 1.92, 0x2fd4b5, OX, 1.95, OZ, { r: 0.5 });
+  const os = new THREE.Mesh(BOX(2.05, 1.2, 0.03), new THREE.MeshBasicMaterial({ map: teAcTex.scope.tex, toneMapped: false }));
+  os.position.set(OX - 0.55, 1.15, OF + 0.016); G.add(os);
+  for (let i = 0; i < 6; i++) Cy(0.1, 0.1, 0x9aa6b2, OX + 0.8 + (i % 2) * 0.38, 1.6 - Math.floor(i / 2) * 0.33, OF + 0.05, METAL, Math.PI / 2);
+  [0xffd166, 0x2fd4b5, 0x5ad1ff, 0xff6bd6].forEach((col, i) => { Cy(0.09, 0.14, C.steel, OX - 1.3 + i * 0.5, 0.4, OF + 0.07, METAL, Math.PI / 2); B(0.28, 0.06, 0.03, col, OX - 1.3 + i * 0.5, 0.2, OF + 0.02); });
+  // hi-pot tester (AC 5 kV / DC 10 kV) front-left, with the HV warning beacon
+  part('fx_hipot');
+  B(3.0, 1.5, 2.4, 0x3a3f47, HX, 0.75, HZ, { r: 0.5, m: 0.25 });
+  B(3.02, 0.12, 2.42, 0xe5c02b, HX, 1.44, HZ, { r: 0.6 });
+  const hs = new THREE.Mesh(BOX(1.55, 0.78, 0.03), new THREE.MeshBasicMaterial({ map: teHp.tex.tex, toneMapped: false }));
+  hs.position.set(HX - 0.55, 0.82, HF + 0.016); G.add(hs);
+  Cy(0.13, 0.12, 0x9aa6b2, HX + 0.65, 1.05, HF + 0.06, METAL, Math.PI / 2);
+  B(0.5, 0.22, 0.05, 0x2bd66a, HX + 0.65, 0.55, HF + 0.03); B(0.5, 0.22, 0.05, 0xd23b3b, HX + 1.2, 0.55, HF + 0.03);
+  Cy(0.1, 0.16, 0xd23b3b, HX + 1.1, 1.05, HF + 0.07, {}, Math.PI / 2); Cy(0.1, 0.16, C.black, HX + 1.35, 1.05, HF + 0.07, {}, Math.PI / 2);
+  Cy(0.08, 0.35, C.black, HX + 0.9, 1.67, HZ - 0.6);
+  teHp.beacon = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshBasicMaterial({ color: 0x5a1a1f }));
+  teHp.beacon.position.set(HX + 0.9, 1.95, HZ - 0.6); G.add(teHp.beacon);
+  G = fixRoot; // the HV shorting plug and the 50 V shorting bar are shown per setup, outside the clickable parts
+  const plug = B(0.5, 0.45, 0.5, 0xc0392b, 20.9, 2.6, -2.4, { r: 0.45 }); plug.visible = false; teHp.plugs.push(plug);
+  teHp.secBar = B(0.25, 0.4, 2.6, C.copper, 18.3, 1.6, 1.8, COPPER); teHp.secBar.visible = false;
 }
 /* the bench from the Blender model: part__fx_<id> nodes are the clickable fixture parts, part__bench_base the
    board, part__bench_hidden the hi-pot shorting parts; screens and the board silkscreen keep their live canvases */
 function fixtureFromGlb(gltf, part, silk, eload) {
   const src = gltf.scene.clone(true);
   src.updateMatrixWorld(true);
-  const canvas = { fx_silk: silk, screen_acA: teAcTex.A.tex, screen_acB: teAcTex.B.tex, screen_pa: teAcTex.pa.tex, screen_scope: teAcTex.scope.tex, screen_hipot: teHp.tex.tex, screen_eload: eload };
+  const canvas = { fx_silk: silk, screen_acA: teAcTex.A.tex, screen_dcs: teAcTex.A.tex, screen_pa: teAcTex.pa.tex, screen_scope: teAcTex.scope.tex, screen_hipot: teHp.tex.tex, screen_eload: eload };
+  if (teAcTex.B) canvas.screen_acB = teAcTex.B.tex;
   for (const k in canvas) canvas[k].flipY = false;   // glTF UV convention
   const meshesUnder = n => { const out = []; n.traverse(o => { if (o.isMesh) out.push(o); }); return out; };
   const take = (o, grp) => {
@@ -4554,30 +4708,32 @@ function wHoldup(H, lead) {
     { n: 'PWOK', lo: -0.3, hi: 1.3, c: '#5aa9ff', f: x => x * T < tP ? 1 : 0 }],
     marks: [[t0 / T, 'AC 移除', '#ffb547'], [(t0 + 0.010) / T, '要求 ≥ 10 ms', 'rgba(200,215,230,.7)'], [tP / T, 'PWOK ↓', '#5aa9ff'], [tH / T, `Vout 掉出規格 ${fx(H)} ms`, '#2fd4b5']] };
 }
-function wDyn(us, rec, lim) {
+function wDyn(us, rec, lim, o = {}) {
   const T = 2e-3, t1 = 0.4e-3, t2 = 1.4e-3, tau = rec / 1000 / 3, R = Math.max(us, lim) * 1.5;
-  const I = t => (t >= t1 && t < t2) ? 85 : 42.5;
+  const v0 = o.v0 ?? 52.02, dv = o.dv ?? 0.24, i0 = o.i0 ?? 42.5, i1 = o.i1 ?? 85, vc = o.vc ?? 52;
+  const I = t => (t >= t1 && t < t2) ? i1 : i0;
   const e = d => d < 0 ? 0 : Math.min(1, d / 6e-6) * Math.exp(-d / tau);
   return { k: 'lanes', tdiv: '200 µs/div', lanes: [
-    { n: 'Iout（50% ↔ 100%）', lo: 0, hi: 100, c: '#5ad1ff', f: x => I(x * T) },
-    { n: 'Vout', lo: 52 - R, hi: 52 + R, c: '#2fd4b5', lines: [[52 + lim, `+${lim} V（5%）`, RED], [52 - lim, `−${lim} V`, RED]],
-      f: x => { const t = x * T; return 52.02 - 0.24 * (I(t) - 42.5) / 42.5 - us * e(t - t1) + 0.85 * us * e(t - t2); } }],
+    { n: o.lab || 'Iout（50% ↔ 100%）', lo: 0, hi: o.ih ?? 100, c: '#5ad1ff', f: x => I(x * T) },
+    { n: 'Vout', lo: vc - R, hi: vc + R, c: '#2fd4b5', lines: [[vc + lim, `+${lim} V${o.lt ?? '（5%）'}`, RED], [vc - lim, `−${lim} V`, RED]],
+      f: x => { const t = x * T; return v0 - dv * (I(t) - i0) / (i1 - i0) - us * e(t - t1) + 0.85 * us * e(t - t2); } }],
     marks: [[t1 / T, '負載 ↑', '#5ad1ff'], [t2 / T, '負載 ↓', '#5ad1ff']] };
 }
 function wTurnOn(o) {
+  const vn = o.vn ?? 52, vl = o.vl ?? 49.4;
   return { k: 'lanes', tdiv: o.tdiv, lanes: [
     { n: o.ctrl, lo: -0.3, hi: 1.3, c: '#ffb547', f: x => x * o.T >= o.tc ? 1 : 0 },
-    { n: 'Vout', lo: 0, hi: 58, c: '#2fd4b5', lines: [[49.4, '49.4 V', AMB]], f: x => { const t = x * o.T; if (t < o.ts) return 0; const k = (t - o.ts) / o.tr; return k < 1 ? 52 * k : 52 * (1 + o.os / 100 * Math.exp(-(k - 1) * 2.5) * Math.sin((k - 1) * 3.2) * 1.6); } },
-    { n: 'PWOK', lo: -0.3, hi: 1.3, c: '#5aa9ff', f: x => x * o.T >= o.tp ? 1 : 0 }],
-    marks: [[o.tc / o.T, `${o.ctrl} ON`, '#ffb547'], [o.tp / o.T, 'PWOK ↑', '#5aa9ff']] };
+    { n: 'Vout', lo: 0, hi: 58, c: '#2fd4b5', lines: [[vl, `${vl} V`, AMB]], f: x => { const t = x * o.T; if (t < o.ts) return 0; const k = (t - o.ts) / o.tr; return k < 1 ? vn * k : vn * (1 + o.os / 100 * Math.exp(-(k - 1) * 2.5) * Math.sin((k - 1) * 3.2) * 1.6); } },
+    { n: o.okn || 'PWOK', lo: -0.3, hi: 1.3, c: '#5aa9ff', f: x => x * o.T >= o.tp ? 1 : 0 }],
+    marks: [[o.tc / o.T, `${o.ctrl} ON`, '#ffb547'], [o.tp / o.T, `${o.okn || 'PWOK'} ↑`, '#5aa9ff']] };
 }
-function wTurnOff() {
+function wTurnOff(vn = 52, ctrl = 'PS_ON', okn = 'PWOK') {
   const T = 0.1, tc = 0.02, tp = 0.0205, ts = 0.022;
   return { k: 'lanes', tdiv: '10 ms/div', lanes: [
-    { n: 'PS_ON', lo: -0.3, hi: 1.3, c: '#ffb547', f: x => x * T < tc ? 1 : 0 },
-    { n: 'Vout', lo: 0, hi: 58, c: '#2fd4b5', f: x => { const t = x * T; return t < ts ? 52 : 52 * Math.exp(-(t - ts) / 0.009); } },
-    { n: 'PWOK', lo: -0.3, hi: 1.3, c: '#5aa9ff', f: x => x * T < tp ? 1 : 0 }],
-    marks: [[tc / T, 'PS_ON OFF', '#ffb547'], [ts / T, 'Vout 單調下降', '#2fd4b5']] };
+    { n: ctrl, lo: -0.3, hi: 1.3, c: '#ffb547', f: x => x * T < tc ? 1 : 0 },
+    { n: 'Vout', lo: 0, hi: 58, c: '#2fd4b5', f: x => { const t = x * T; return t < ts ? vn : vn * Math.exp(-(t - ts) / 0.009); } },
+    { n: okn, lo: -0.3, hi: 1.3, c: '#5aa9ff', f: x => x * T < tp ? 1 : 0 }],
+    marks: [[tc / T, `${ctrl} OFF`, '#ffb547'], [ts / T, 'Vout 單調下降', '#2fd4b5']] };
 }
 // ramp a stimulus until the protection trips: hiccup / latch off / ATS switch-over
 function wProt(o) {
@@ -4590,10 +4746,11 @@ function wProt(o) {
     : o.after === 'decay' ? ramp(xt) * Math.exp(-(x - xt) * 40)
     : o.after === 'cool' ? o.a + (ramp(xt) - o.a) * Math.exp(-(x - xt) * 6)
     : ramp(x);
+  const vn = o.vn ?? 52;
   const out = o.mode === 'switch' ? { n: 'ATS 使用中（高 = A，低 = B）', lo: -0.3, hi: 1.3, c: '#e59cff', f: x => x < xt ? 1 : 0 }
     : o.mode === 'pwok' ? { n: 'PWOK', lo: -0.3, hi: 1.3, c: '#5aa9ff', f: x => x < xt ? 1 : 0 }
-    : o.mode === 'hiccup' ? { n: 'Vout', lo: 0, hi: 58, c: '#2fd4b5', f: x => x < xt ? 52 - 0.6 * (x / xt) : (frac((x - xt) / 0.12) < 0.12 ? 50 : 0) }
-    : { n: 'Vout', lo: 0, hi: 58, c: '#2fd4b5', f: x => x < xt ? 52 : 52 * Math.exp(-(x - xt) * 60) };
+    : o.mode === 'hiccup' ? { n: 'Vout', lo: 0, hi: 58, c: '#2fd4b5', f: x => x < xt ? vn - 0.6 * (x / xt) : (frac((x - xt) / 0.12) < 0.12 ? vn - 2 : 0) }
+    : { n: 'Vout', lo: 0, hi: 58, c: '#2fd4b5', f: x => x < xt ? vn : vn * Math.exp(-(x - xt) * 60) };
   return { k: 'lanes', tdiv: o.tdiv, lanes: [{ n: `${o.sn}（${o.su}）`, lo: lo - pad, hi: hi + pad, c: o.c || '#ff9a6b', lines, f: stim }, out],
     marks: [[xt, `動作 ${fx(o.trip, o.dec ?? 1)} ${o.su}`, '#ff4d5e']] };
 }
@@ -4605,17 +4762,17 @@ function wBrown(off, on) {
     { n: 'Vout', lo: 0, hi: 58, c: '#2fd4b5', f: x => (x < xo || x >= xn) ? 52 : 0 }],
     marks: [[xo, 'Brown-out 關機', '#ff4d5e'], [xn, 'Brown-in 恢復', '#3ddc84']] };
 }
-function wHotplug(peak, dip, removal) {
-  const T = 0.02, t0 = 0.004;
+function wHotplug(peak, dip, removal, o = {}) {
+  const T = 0.02, t0 = 0.004, vn = o.vn ?? 52, vl = o.vl ?? 49.4, iD = o.iD ?? 63.8, iO = o.iO ?? 85, ih = o.ih ?? 100, lim = o.lim ?? 20, badAt = o.badAt ?? 30;
   if (removal) return { k: 'lanes', tdiv: '2 ms/div', lanes: [
-    { n: 'DUT 電流', lo: -5, hi: 100, c: '#5ad1ff', f: x => x * T < t0 ? 63.8 : 0 },
-    { n: 'PSU #2–#4 各自電流', lo: 0, hi: 100, c: '#ffd166', f: x => { const t = x * T; return t < t0 ? 63.8 : 85 + 6 * Math.exp(-(t - t0) / 0.0008) * Math.sin((t - t0) * 4000); } },
-    { n: 'Vbus', lo: 46, hi: 54, c: '#2fd4b5', lines: [[49.4, '49.4 V', AMB]], f: x => { const t = x * T; return t < t0 ? 52 : 52 - 0.24 - dip * Math.exp(-(t - t0) / 0.0012) * Math.min(1, (t - t0) / 0.0002); } }],
+    { n: 'DUT 電流', lo: -5, hi: ih, c: '#5ad1ff', f: x => x * T < t0 ? iD : 0 },
+    { n: o.oth || 'PSU #2–#4 各自電流', lo: 0, hi: ih, c: '#ffd166', f: x => { const t = x * T; return t < t0 ? iD : iO + 6 * Math.exp(-(t - t0) / 0.0008) * Math.sin((t - t0) * 4000); } },
+    { n: 'Vbus', lo: vn - 6, hi: vn + 2, c: '#2fd4b5', lines: [[vl, `${vl} V`, AMB]], f: x => { const t = x * T; return t < t0 ? vn : vn - 0.24 - dip * Math.exp(-(t - t0) / 0.0012) * Math.min(1, (t - t0) / 0.0002); } }],
     marks: [[t0 / T, '拔出 DUT', '#5ad1ff']] };
-  const bad = peak > 30, top = Math.max(30, peak) * 1.15;
+  const bad = peak > badAt, top = Math.max(badAt, peak) * 1.15;
   return { k: 'lanes', tdiv: '2 ms/div', lanes: [
-    { n: 'DUT 湧入電流', lo: -3, hi: top, c: '#5ad1ff', lines: [[20, '限流 20 A', RED]], f: x => { const t = x * T; if (t < t0) return 0; const d = t - t0; return bad ? peak * Math.exp(-d / 0.0004) : (d < 0.006 ? peak * Math.min(1, d / 0.0003) : 0.4); } },
-    { n: 'Vbus', lo: 46, hi: 54, c: '#2fd4b5', lines: [[49.4, '49.4 V', AMB]], f: x => { const t = x * T; return t < t0 ? 52 : 52 - dip * Math.exp(-(t - t0) / (bad ? 0.0006 : 0.002)) * Math.min(1, (t - t0) / 0.0002); } }],
+    { n: 'DUT 湧入電流', lo: -3, hi: top, c: '#5ad1ff', lines: [[lim, `限流 ${lim} A`, RED]], f: x => { const t = x * T; if (t < t0) return 0; const d = t - t0; return bad ? peak * Math.exp(-d / 0.0004) : (d < 0.006 ? peak * Math.min(1, d / 0.0003) : 0.4); } },
+    { n: 'Vbus', lo: vn - 6, hi: vn + 2, c: '#2fd4b5', lines: [[vl, `${vl} V`, AMB]], f: x => { const t = x * T; return t < t0 ? vn : vn - dip * Math.exp(-(t - t0) / (bad ? 0.0006 : 0.002)) * Math.min(1, (t - t0) / 0.0002); } }],
     marks: [[t0 / T, '插入匯流排', '#5ad1ff']] };
 }
 function wBbu(kind, tr = 7.8, H = 11.6) {
@@ -4653,20 +4810,21 @@ function wHipot(o) {
     marks: stop != null ? [[stop / T, o.stopTxt || '跳脫', '#ff4d5e']] : [[tEnd / T, `${o.dwell} s 通過`, '#3ddc84']] };
 }
 /* Hi-pot setups: which two nodes, the test voltage for AC / DC, the dwell, and the normal capacitive leakage (AC, mA at the AC voltage) */
-const HP_REQ = {
-  'P-S':  { name: '一次側–二次側（加強絕緣）', pair: ['pri', 'sec'], AC: 3000, DC: 4242, dwell: 60, leakAC: 2.4, cap: 2.5 },
-  'P-PE': { name: '一次側–外殼（基本絕緣）', pair: ['pri', 'pe'], AC: 1500, DC: 2121, dwell: 60, leakAC: 4.4, cap: 9.4 },
+const HP_REQ_52 = {
+  'P-S':  { name: '一次側–二次側（加強絕緣）', pair: ['pri', 'sec'], AC: 3000, DC: 4242, dwell: 60, leakAC: 2.4, cap: 2.5, brk: ['xfmr', 41] },
+  'P-PE': { name: '一次側–外殼（基本絕緣）', pair: ['pri', 'pe'], AC: 1500, DC: 2121, dwell: 60, leakAC: 4.4, cap: 9.4, ycap: 'ycap' },
   'S-PE': { name: '二次側–外殼（功能絕緣）', pair: ['sec', 'pe'], AC: 500, DC: 707, dwell: 60, leakAC: 0.15, cap: 1.0 },
   'A-B':  { name: 'Feed A–Feed B（ATS 繼電器斷開）', pair: ['feedA', 'feedB'], AC: 1500, DC: 2121, dwell: 60, leakAC: 0.8, cap: 1.7 },
-  'PROD': { name: '一次側–外殼（產線 1 s，電壓 × 1.2）', pair: ['pri', 'pe'], AC: 1800, DC: 2545, dwell: 1, leakAC: 5.3, cap: 9.4 },
+  'PROD': { name: '一次側–外殼（產線 1 s，電壓 × 1.2）', pair: ['pri', 'pe'], AC: 1800, DC: 2545, dwell: 1, leakAC: 5.3, cap: 9.4, ycap: 'ycap', trip: '10' },
 };
-const HP_NODES = { pri: 'L + N 全部短接（兩路）', L: '只接 Feed A 的 L', feedA: 'Feed A 的 L + N 短接', feedB: 'Feed B 的 L + N 短接', sec: '52 V + RTN 短接', pe: '外殼 / PE' };
-const HP_OPTS = { hv: Object.keys(HP_NODES), ret: Object.keys(HP_NODES), mode: ['AC', 'DC'], v: ['500', '707', '1500', '1800', '2121', '2545', '3000', '4242', '5000'], ramp: ['0', '1', '5'], dwell: ['1', '60'], trip: ['0.5', '1', '5', '10', '20'] };
+const HP_NODES_52 = { pri: 'L + N 全部短接（兩路）', L: '只接 Feed A 的 L', feedA: 'Feed A 的 L + N 短接', feedB: 'Feed B 的 L + N 短接', sec: '52 V + RTN 短接', pe: '外殼 / PE' };
+const HP_OPTS_52 = { hv: Object.keys(HP_NODES_52), ret: Object.keys(HP_NODES_52), mode: ['AC', 'DC'], v: ['500', '707', '1500', '1800', '2121', '2545', '3000', '4242', '5000'], ramp: ['0', '1', '5'], dwell: ['1', '60'], trip: ['0.5', '1', '5', '10', '20'] };
 const HP_LABEL = { hv: '高壓端 HV', ret: '回路端 RETURN', mode: '模式', v: '測試電壓 (V)', ramp: '上升時間 (s)', dwell: '持續時間 (s)', trip: '跳脫電流 (mA)' };
 function teGoodCfg(it) {
   if (it.sc) return { ...SC_GOOD };
   const q = HP_REQ[it.hp];
-  return { hv: q.pair[0], ret: q.pair[1], mode: 'AC', v: String(q.AC), ramp: q.dwell === 1 ? '1' : '5', dwell: String(q.dwell), trip: it.hp === 'PROD' ? '10' : '5', unplug: true };
+  const mode = q.pref || 'AC';
+  return { hv: q.pair[0], ret: q.pair[1], mode, v: String(q[mode]), ramp: q.dwell === 1 ? '1' : '5', dwell: String(q.dwell), trip: q.trip || '5', unplug: true };
 }
 const hpReady = c => c && ['hv', 'ret', 'mode', 'v', 'ramp', 'dwell', 'trip'].every(k => c[k]);
 const INV = (s, issues, plot) => ({ s, pass: false, invalid: true, issues, plot });
@@ -4674,11 +4832,12 @@ const INV = (s, issues, plot) => ({ s, pass: false, invalid: true, issues, plot 
 function teHipot(key, D, j, c) {
   const q = HP_REQ[key], V = +c.v, need = q[c.mode], ramp = +c.ramp, dwell = +c.dwell, trip = +c.trip, issues = [];
   const pairOk = (c.hv === q.pair[0] && c.ret === q.pair[1]) || (c.hv === q.pair[1] && c.ret === q.pair[0]);
-  const ycapGone = D.has('ycap') && key.includes('PE') || D.has('ycap') && key === 'PROD';
+  const ycapGone = !!q.ycap && D.has(q.ycap);
   const leak = c.mode === 'AC' ? q.leakAC * V / q.AC * (ycapGone ? 0.07 : 1) * (1 + j(0.04, 'lk')) : 0.02 + j(0.004, 'lk');
   const base = { V, mode: c.mode, ramp, dwell, trip, leak, chg: q.cap * 1e-6 * V / Math.max(ramp, 0.08) * 1000 };
+  if (c.mode === 'AC' && TE_SET.hpMaxAC && V > TE_SET.hpMaxAC) issues.push(`測試器的 AC 輸出最高 ${TE_SET.hpMaxAC} V，打不到 ${V} Vac。換更大的測試器，或改用 DC（AC 值 × √2）。`);
   if (c.hv === c.ret) issues.push('高壓端和回路端接在同一點，等於沒有加壓。');
-  else if (c.hv === 'L' || c.ret === 'L') issues.push('L、N 沒有短接：電壓會跨在 X 電容和輸入整流路徑上，可能打壞輸入零件，也量不到真正的絕緣。');
+  else if (c.hv === TE_SET.hpHalf[0] || c.ret === TE_SET.hpHalf[0]) issues.push(TE_SET.hpHalf[1]);
   else if (!pairOk) issues.push(`這樣接量到的不是「${q.name}」之間的絕緣。`);
   if (V < need) issues.push(`${c.mode} ${V} V 低於要求的 ${need} V${c.mode === 'AC' ? 'ac' : 'dc'}，測試無效。${c.mode === 'DC' ? '（DC 耐壓要用 AC 值 × √2）' : ''}`);
   if (dwell !== q.dwell) issues.push(q.dwell === 60 ? '型式測試要持續 60 s；1 s 是產線篩檢用的。' : '產線耐壓用 1 s（電壓提高 20%）：每台都打 60 s 太慢，反覆長時間施壓也會累積絕緣損傷。');
@@ -4686,57 +4845,61 @@ function teHipot(key, D, j, c) {
   if (issues.length) return INV('設定有誤，量測無效', issues, wHipot(base));
   if (V > need * 1.1) return INV(`過壓 ${fx((V / need - 1) * 100, 0)}%：DUT 被打穿`, [`要求 ${need} V，你加了 ${V} V。過高的電壓會把好的絕緣也打穿，或留下看不到的損傷；這台不能再出貨。`], wHipot({ ...base, stop: 8, stopTxt: '過壓崩潰' }));
   if (ramp === 0) return INV('瞬間加壓，假跳脫', [c.mode === 'DC' ? '上升時間 0 s：DC 耐壓一開始要對 Y 電容和繞組電容充電，瞬間的充電電流超過上限，測試器誤判跳脫（假 FAIL）。' : '上升時間 0 s：電壓瞬間加上去會有突波過衝，容性電流尖峰也可能觸發跳脫。規範要求逐步升壓。'], wHipot({ ...base, stop: 0.05, stopTxt: '一開始就跳脫' }));
-  if (leak > trip) return INV(`漏電流 ${fx(leak, 2)} mA 超過上限，假 FAIL`, [`這是 Y 電容和繞組之間電容的正常容性電流（AC 電壓下一定會有），不是絕緣崩潰。把上限設在規格值（例 5–10 mA），或改用 DC 耐壓。`], wHipot({ ...base, stop: 1.5, stopTxt: '超過上限跳脫' }));
-  const br = key === 'P-S' && D.has('xfmr') ? 41 : null;
+  if (leak > trip) return INV(`漏電流 ${fx(leak, 2)} mA 超過上限，假 FAIL`, [q.acBig ? `800 V 輸入的 Y 電容比較大：AC ${V} V 下光是容性電流就有約 ${fx(leak, 0)} mA，任何合理的跳脫上限都會跳。這不是絕緣崩潰；輸入對外殼要改用 DC 耐壓。` : `這是 Y 電容和繞組之間電容的正常容性電流（AC 電壓下一定會有），不是絕緣崩潰。把上限設在規格值（例 5–10 mA），或改用 DC 耐壓。`], wHipot({ ...base, stop: 1.5, stopTxt: '超過上限跳脫' }));
+  const br = q.brk && D.has(q.brk[0]) ? q.brk[1] : null;
   return RES(br ? `${br} s 崩潰（> ${trip} mA）` : `${dwell} s 通過 · ${c.mode} ${V} V · ${fx(leak, leak < 0.1 ? 3 : 2)} mA`, !br, wHipot({ ...base, stop: br, stopTxt: `崩潰 ${br} s` }));
 }
 /* Ripple & noise (OUT-04): the scope setup is part of the measurement */
-const SC_OPTS = { conn: ['bnc', 'spring', 'clip', 'load'], bw: ['20', 'full'], coup: ['AC', 'DC'], term: ['1M', '50'], ratio: ['1', '10'], scale: ['10', '50', '100', '200', '1000'] };
+const SC_OPTS_52 = { conn: ['bnc', 'spring', 'clip', 'load'], bw: ['20', 'full'], coup: ['AC', 'DC'], term: ['1M', '50'], ratio: ['1', '10'], scale: ['10', '50', '100', '200', '1000'] };
 const SC_LABEL = { conn: '接法', bw: '頻寬限制', coup: '耦合', term: '輸入阻抗', ratio: '探棒倍率（示波器上的設定）', scale: '垂直刻度' };
-const SC_TXT = {
+const SC_TXT_52 = {
   conn: { bnc: '治具漣波 BNC（0.1 µF + 10 µF）+ 同軸線', spring: '10× 探棒 + 彈簧接地針，點在 PSU 輸出端', clip: '10× 探棒 + 15 cm 鱷魚夾接地', load: '10× 探棒，量在電子負載端子' },
   bw: { '20': '20 MHz 頻寬限制', full: '全頻寬（500 MHz）' }, coup: { AC: 'AC', DC: 'DC' }, term: { '1M': '1 MΩ', '50': '50 Ω' }, ratio: { '1': '1×', '10': '10×' },
   scale: { '10': '10 mV/div', '50': '50 mV/div', '100': '100 mV/div', '200': '200 mV/div', '1000': '1 V/div' } };
-const SC_KEYS = Object.keys(SC_OPTS);
+const SC_KEYS = ['conn', 'bw', 'coup', 'term', 'ratio', 'scale'];
 const scReady = c => !!c && SC_KEYS.every(k => c[k]);
-const SC_GOOD = { conn: 'bnc', bw: '20', coup: 'AC', term: '1M', ratio: '1', scale: '200' };
+const SC_GOOD_52 = { conn: 'bnc', bw: '20', coup: 'AC', term: '1M', ratio: '1', scale: '200' };
+// the ripple spec of the 52 V unit: limit, true ripple (good / high-ESR output caps), DC level, the bandwidth the spec defines
+const RIP_52 = { lim: 520, base: 168, esr: 640, vdc: 52, bw: '20', bwTxt: '規格的漣波定義在 20 MHz 頻寬內', capTxt: '規格要求在量測點並聯 0.1 µF 陶瓷 + 10 µF 電容（代表系統板上的去耦電容）' };
 const scDiv = s => s >= 1000 ? `${s / 1000} V/div` : `${s} mV/div`;
 // one scope channel; the trace clips at ±4 div like a real screen
 function wScope(o) {
   const R = 4 * o.scale, lines = o.lim / 2 < R ? [[o.lim / 2, `+${o.lim / 2} mV`, RED], [-o.lim / 2, `−${o.lim / 2} mV`, RED]] : [];
-  return { k: 'lanes', tdiv: `2 µs/div · ${scDiv(o.scale)} · ${o.bw === 'full' ? 'Full BW' : '20 MHz BWL'} · ${o.coup}`, lanes: [
+  return { k: 'lanes', tdiv: `2 µs/div · ${scDiv(o.scale)} · ${o.bw === 'full' ? 'Full BW' : o.bw + ' MHz BWL'} · ${o.coup}`, lanes: [
     { n: `CH1（${o.coup} 耦合，mV）`, lo: -R, hi: R, c: '#2fd4b5', lines, f: x => clamp(o.f(x), -R, R) }] };
 }
 // evaluate one ripple run: the true ripple at the output, plus whatever the connection and settings add or distort
 function teRipple(D, j, c) {
-  const lim = 520, g = D.has('fxgnd'), v0 = (D.has('esr') ? 640 : 168) + j(15);
+  const lim = RIP.lim, good = SC_GOOD.conn, g = D.has('fxgnd'), v0 = (D.has('esr') ? RIP.esr : RIP.base) + j(15);
   const shape = x => { const ph = frac(x * 8); return 0.5 * (0.78 * tri(x * 8) + 0.38 * Math.exp(-ph * 40) * Math.sin(ph * 180)); }; // 1 p-p
   const ring = x => 0.5 * Math.sin(x * 470) * Math.exp(-frac(x * 8) * 6);
   const spike = x => { const ph = frac(x * 8 + 0.5); return 0.5 * Math.exp(-ph * 90) * Math.sin(ph * 700); };
-  const probe = c.conn !== 'bnc', issues = [];
+  const probe = c.conn !== good, issues = [];
   // what reaches the scope input (mV): [extra p-p, waveform]
   const add = [];
-  if (g && c.conn === 'bnc') add.push([740, ring]);
+  if (g && c.conn === good) add.push([740, ring]);
   if (c.conn === 'clip') add.push([740, ring]);
   if (c.conn === 'spring') add.push([120, spike]);
   if (c.conn === 'load') add.push([300, x => 0.5 * Math.sin(x * 95) * Math.exp(-frac(x * 8) * 3)]);
   if (c.bw === 'full') add.push([200, x => 0.5 * nz(x * 7.3)]);
-  const vp = v0 + add.reduce((s, a) => s + a[0], 0);
-  const sig = x => v0 * shape(x) + add.reduce((s, a) => s + a[0] * a[1](x), 0);
+  const cut = RIP.bw !== '20' && c.bw === '20' ? 0.7 : 1;   // a 20 MHz limit on a 100 MHz spec filters part of the noise away
+  const vp = cut * (v0 + add.reduce((s, a) => s + a[0], 0));
+  const sig = x => cut * (v0 * shape(x) + add.reduce((s, a) => s + a[0] * a[1](x), 0));
   const rf = !probe && c.ratio === '10' ? 10 : probe && c.ratio === '1' ? 0.1 : 1, scale = +c.scale;
   const disp = vp * rf, plot = f => wScope({ f, scale, bw: c.bw, coup: c.coup, lim });
-  if (c.term === '50') return INV('輸入過載，示波器保護跳開', ['50 Ω 輸入只能 DC 耦合：52 V 直接加在 50 Ω 終端上（約 54 W，輸入上限只有 5 Vrms），示波器輸入保護跳開，嚴重時會燒掉前端。量漣波用 1 MΩ 輸入 + AC 耦合。'], plot(() => 0));
-  if (c.conn === 'spring') issues.push('彈簧接地針的接地迴路夠短，但規格要求在量測點並聯 0.1 µF 陶瓷 + 10 µF 電容（代表系統板上的去耦電容）。少了電容，切換尖峰沒被吸收，讀值比規格定義的大，不能拿來判定。');
+  if (c.term === '50') return INV('輸入過載，示波器保護跳開', [`50 Ω 輸入只能 DC 耦合：${RIP.vdc} V 直接加在 50 Ω 終端上（約 ${fx(RIP.vdc * RIP.vdc / 50, 0)} W，輸入上限只有 5 Vrms），示波器輸入保護跳開，嚴重時會燒掉前端。量漣波用 1 MΩ 輸入 + AC 耦合。`], plot(() => 0));
+  if (c.conn === 'spring') issues.push(`彈簧接地針的接地迴路夠短，但${RIP.capTxt}。少了電容，切換尖峰沒被吸收，讀值比規格定義的大，不能拿來判定。`);
   if (c.conn === 'clip') issues.push('15 cm 鱷魚夾的接地迴路像一支天線，收到 LLC 切換的高頻磁場，波形疊滿振鈴，量到的是「假漣波」。');
   if (c.conn === 'load') issues.push('量在電子負載端：中間隔著 1.5 m 負載線，量到的是線上的感應雜訊和負載本身的雜訊，不是 PSU 輸出端的漣波。量測點要在 PSU 輸出連接器。');
-  if (c.bw === 'full') issues.push('沒開 20 MHz 頻寬限制：探棒和接地迴路收到的高頻雜訊全部進來。規格的漣波定義在 20 MHz 頻寬內，數字不能比。');
-  if (c.coup === 'DC') issues.push('DC 耦合：52 V 的直流讓波形在這個刻度下直接跑出螢幕。量漣波要用 AC 耦合把直流濾掉。');
+  if (c.bw === 'full') issues.push(`沒開 ${RIP.bw} MHz 頻寬限制：探棒和接地迴路收到的高頻雜訊全部進來。${RIP.bwTxt}，數字不能比。`);
+  if (cut < 1) issues.push(`開了 20 MHz 頻寬限制：${RIP.bwTxt}。20–${RIP.bw} MHz 的雜訊被濾掉，讀值偏低，可能讓壞品假 PASS。`);
+  if (c.coup === 'DC') issues.push(`DC 耦合：${RIP.vdc} V 的直流讓波形在這個刻度下直接跑出螢幕。量漣波要用 AC 耦合把直流濾掉。`);
   if (rf === 10) issues.push('同軸線是 1:1，示波器卻設成 10×：讀值被放大 10 倍。');
   if (rf === 0.1) issues.push('接的是 10× 探棒，示波器卻設成 1×：讀值只有實際的 1/10。');
   const chk = c.coup !== 'DC' && rf === 1; // a wrong ratio or DC coupling already explains a bad picture
   if (chk && disp / 2 > 4 * scale * 0.98) issues.push(`${scDiv(scale)} 只能顯示 ±${4 * scale} mV（8 格），波形被削頂（over-range），Vpp 讀值不準。換大一點的刻度。`);
   else if (chk && disp < 0.5 * scale) issues.push(`刻度太大，波形不到半格。示波器是 8-bit ADC，${scDiv(scale)} 時一個量化階約 ${fx(8 * scale / 256, 0)} mV，誤差太大。調到讓波形占 2–6 格。`);
-  const f = c.coup === 'DC' ? x => 52000 * rf + rf * sig(x) : x => rf * sig(x);
+  const f = c.coup === 'DC' ? x => RIP.vdc * 1000 * rf + rf * sig(x) : x => rf * sig(x);
   if (issues.length) return INV(c.coup === 'DC' ? '波形超出螢幕 · 無效' : `讀值 ${fx(Math.min(disp, 8 * scale), 0)} mVp-p · 無效`, issues, plot(f));
   return RES(`${fx(vp, 0)} mVp-p`, vp <= lim, plot(f), g ? '接法和設定都對，波形上卻疊了很多高頻振鈴，看起來不太像 PSU 的漣波。' : '');
 }
@@ -4979,7 +5142,6 @@ const TE_ITEMS_52 = [
 let TE = null, teDownloads = null;
 // inside claude.ai the report is saved through the viewer's downloads capability; elsewhere (GitHub Pages) a plain blob link
 if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { teDownloads = d; }, () => {});
-const TE_STORE = 'psu-te-dc52-v1';
 const tst = { cur: 's1', cat: 'IN', sel: null, part: null, run: null, queue: [], diag: null, msg: null, view: 'item', S: {}, hp: {}, lastInv: null };
 function teHash(str, seed = 2166136261) { let h = seed >>> 0; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function teRand(seed, key) { return (teHash(key, seed) % 20001) / 10000 - 1; }
@@ -4990,8 +5152,8 @@ function teNewS(k) {
   return { d, seed: smp.d ? teHash(k) : (Math.random() * 4e9) >>> 0, res: {}, found: [], fixed: [], score: 0, tries: {}, revealed: false, bonus: false, used: 0, submitted: false };
 }
 /* bench hours per item: lab bookings, chamber soaks and burn-in are what really eat a DVT schedule */
-const TE_HOURS_CAT = { IN: 1, ATS: 1, EFF: 1, OUT: 1, PRT: 1, THM: 4, COM: 0.5, SAF: 0.5, EMC: 6, SYS: 2 };
-const TE_HOURS = {
+const TE_HOURS_CAT_52 = { IN: 1, ATS: 1, EFF: 1, OUT: 1, PRT: 1, THM: 4, COM: 0.5, SAF: 0.5, EMC: 6, SYS: 2 };
+const TE_HOURS_52 = {
   'IN-01': 2, 'IN-03': 0.5, 'IN-04': 0.5, 'IN-05': 0.5, 'IN-06': 2, 'IN-09': 0.5, 'IN-10': 0.5,
   'ATS-03': 2, 'ATS-10': 1.5, 'ATS-11': 30, 'EFF-01': 3, 'EFF-02': 0.5, 'EFF-03': 1.5, 'EFF-04': 6,
   'OUT-04': 1.5, 'OUT-05': 2, 'OUT-06': 0.5, 'OUT-07': 0.5, 'OUT-08': 0.5, 'OUT-10': 0.5, 'OUT-11': 3, 'OUT-12': 1.5, 'OUT-14': 0.5, 'OUT-16': 8,
@@ -5018,12 +5180,12 @@ function teSave() {
   try {
     const o = {};
     for (const k in tst.S) { const S = tst.S[k]; o[k] = { d: S.d, seed: S.seed, ids: Object.keys(S.res), found: S.found, fixed: S.fixed, score: S.score, tries: S.tries, revealed: S.revealed, bonus: S.bonus, used: S.used, submitted: S.submitted, final: S.final || null }; }
-    localStorage.setItem(TE_STORE, JSON.stringify({ cur: tst.cur, S: o, hp: tst.hp }));
+    localStorage.setItem(TE_SET.store, JSON.stringify({ cur: tst.cur, S: o, hp: tst.hp }));
   } catch (e) {}
 }
 function teLoad() {
   try {
-    const o = JSON.parse(localStorage.getItem(TE_STORE) || 'null'); if (!o || !o.S) return;
+    const o = JSON.parse(localStorage.getItem(TE_SET.store) || 'null'); if (!o || !o.S) return;
     if (o.hp && typeof o.hp === 'object') for (const id in o.hp) if (TE.byId[id] && setupOf(TE.byId[id])) tst.hp[id] = o.hp[id];
     for (const k in o.S) {
       const smp = teSample(k), s = o.S[k]; if (!smp) continue;
@@ -5039,7 +5201,8 @@ function teLoad() {
 }
 function teInit() {
   if (TE) return;
-  TE = { items: TE_ITEMS_52, byId: Object.fromEntries(TE_ITEMS_52.map(it => [it.id, it])) };
+  const items = TE_SET.items;
+  TE = { items, byId: Object.fromEntries(items.map(it => [it.id, it])) };
   teLoad();
 }
 
@@ -5050,7 +5213,7 @@ function teStartRun(id, quick) {
   if (it.hp) {
     const c = tst.hp[id];
     if (!hpReady(c)) { toast(`${id} 是耐壓測試：先在測項卡片上完成耐壓測試器的設定`); return false; }
-    if (!c.unplug) { toast('危險：DUT 還接著 AC 電源。先拔掉兩條電源線、確認不通電，再加高壓', 4500); return false; }
+    if (!c.unplug) { toast(TE_SET.unplugWarn, 4500); return false; }
   }
   if (it.sc && !scReady(tst.hp[id])) { toast(`${id} 要先在測項卡片上把示波器設定好（接法、頻寬、耦合、阻抗、倍率、刻度）`, 4000); return false; }
   if (smp.chal) {
@@ -5140,7 +5303,8 @@ function teClickPart(id) {
 function teFixOverview() {
   tst.view = 'fixall'; tst.part = null; renderTestInfo(); renderPanel();
   panelBody.scrollTop = 0;
-  focusPoint(new THREE.Vector3(2.6, 1.2, -1.5), 62);
+  const p = TE_SET.overviewAt;
+  focusPoint(new THREE.Vector3(p[0], p[1], p[2]), p[3]);
 }
 function teDiagnose(part) {
   const id = tst.diag, S = teS(); if (!id) return;
@@ -5198,7 +5362,7 @@ function testPanelHTML() {
   const head = tst.part
     ? `<p class="note">${tst.part.startsWith('fx:') ? '用到治具' : '和'} <b>${partName(tst.part)}</b> ${tst.part.startsWith('fx:') ? '的' : '有關的'}測項（${list.length} 個） <button class="linkb" id="tPartX">清除篩選</button></p>`
     : `<p class="chain-t">${TE_CATS[tst.cat].n} · ${TE_CATS[tst.cat].en}</p>`;
-  return `<div><h3>TE 測試台</h3><p class="lead">照測試計畫量測這台 4.4 kW / 52 V PSU。選一台樣品，執行測項；遇到 FAIL 就在 3D 模型上點出造成問題的零件，換料後重測。</p></div>
+  return `<div><h3>TE 測試台</h3><p class="lead">照測試計畫量測這台 ${TE_SET.name}。選一台樣品，執行測項；遇到 FAIL 就在 3D 模型上點出造成問題的零件，換料後重測。</p></div>
     <label class="field"><span>DUT 樣品</span><select id="tSample">${TE_SAMPLES.map(s => `<option value="${s.k}" ${s.k === tst.cur ? 'selected' : ''}>${s.n}</option>`).join('')}</select></label>
     <p class="note">${smp.desc || (smp.d ? `這台有 <b>${smp.d.length}</b> 個問題，找出來、換料，讓 ${items.length} 項全部 PASS。` : '問題數量不公開，量完找出全部問題再按「公布答案」對答案。')}</p>
     <div class="prog"><div class="bar"><i style="width:${done.length / items.length * 100}%"></i></div><span class="mono">${done.length} / ${items.length}</span></div>
@@ -5207,7 +5371,7 @@ function testPanelHTML() {
       <div><dt>PASS</dt><dd class="good">${done.length - fails.length}</dd></div><div><dt>FAIL</dt><dd class="${fails.length ? 'badc' : ''}">${fails.length}</dd></div>
       <div><dt>找到的問題</dt><dd>${S.found.length} / ${blindHide ? '?' : S.d.length}</dd></div><div><dt>分數</dt><dd class="warn">${S.score}</dd></div>
     </dl>
-    <button class="btn ${tst.view === 'fixall' ? 'primary' : ''}" id="tFixAll">認識測試台架：AC 電源 + 治具板（${FIX_DEFS.length} 項）</button>
+    <button class="btn ${tst.view === 'fixall' ? 'primary' : ''}" id="tFixAll">認識測試台架：${TE_SET.benchBtn}（${FIX_DEFS.length} 項）</button>
     <button class="btn ${tst.view === 'hptut' && hpt.tut === 'hp' ? 'primary' : ''}" id="tHpTut">Hi-Pot 耐壓測試 · 逐步教學（${HPT_STEPS.length} 步）</button>
     <button class="btn ${tst.view === 'hptut' && hpt.tut === 'gc' ? 'primary' : ''}" id="tGcTut">接地連續性 · 逐步教學（${GCT_STEPS.length} 步）</button>
     <div class="chips">${chips}</div>
@@ -5406,7 +5570,7 @@ const GCT_STEPS = [
     done: s => { Object.assign(s, { leads: false, unplugged: false, status: 'DONE' }); } },
 ];
 /* walkthroughs share one engine: steps, the item they teach, the run they animate and the closing summary */
-const TUTS = {
+const TUTS_52 = {
   hp: { steps: HPT_STEPS, id: 'SAF-01', pill: 'Hi-Pot 逐步教學', color: '#ff4d5e', sub: 'SAF-01 · 一次側–二次側 · 加強絕緣',
     sel0: ['xfmr', 'isolator', 'sb'], running: '高壓輸出中…不要碰 DUT', passTxt: '60 s 通過 · AC 3000 V · 2.4 mA',
     run: s => { s.plot = wHipot({ V: 3000, mode: 'AC', ramp: 5, dwell: 60, trip: 5, leak: 2.4, chg: 0 }); },
@@ -5429,12 +5593,753 @@ const TUTS = {
 const hpt = { tut: 'hp', i: 0, done: {}, miss: {}, picked: {}, checks: {}, cfg: {}, unplugged: false, short: false, secShort: false, leads: false, read: '', status: '', running: false, t0: 0, dur: 3600, plot: null };
 const TS = () => TUTS[hpt.tut].steps;
 function hptReset() { Object.assign(hpt, { i: 0, done: {}, miss: {}, picked: {}, checks: {}, cfg: {}, unplugged: false, short: false, secShort: false, leads: false, read: '', status: '', running: false, plot: null }); }
+
+/* ================= TE bench set: 30 kW · 800 V DC → 50 V (dc800) =================
+   Limits follow the public OCP ±400 V → 50 V 18 kW PSU spec, carried over to a monopolar 800 V, 30 kW unit.
+   What that spec leaves open (hi-pot voltages, ground-bond current, component limits) uses example values. */
+const TE_CATS_800 = {
+  IN:  { n: '輸入特性', en: 'Input', c: '#ffb547', eq: '可程控 800 V 直流電源、功率分析儀、高壓差動探棒、直流電流探棒、電子負載',
+         tip: '輸入範圍照規格 760 / 800 / 840 V 三點做。這台是熱插拔的：插進已經帶電的 800 V 那一刻就是冷啟動，湧入電流要在這時候量。' },
+  HU:  { n: '保持與中斷', en: 'Hold-up', c: '#ffd166', eq: '可程控直流電源（中斷 / 驟降程序）或高壓固態開關、示波器、高壓差動探棒',
+         tip: '直流電源自己的輸出電容會撐住電壓。中斷測試要用固態開關或電源的快速關斷，並在 DUT 端量 Vin，確認真的掉到 0。' },
+  EFF: { n: '效率', en: 'Efficiency', c: '#8bd17c', eq: '功率分析儀（DC 輸入 + 50 V 輸出）、600 A 參考分流器、電子負載',
+         tip: '規格要求輸入、輸出都在 PSU 連接器上量，風扇開著、25 °C、滿載 30 分鐘熱穩定後讀值。' },
+  OUT: { n: '輸出特性', en: 'Output', c: '#2fd4b5', eq: '電子負載（600 A、5 A/µs）、示波器（100 MHz 頻寬限制）、60 mF 電容組',
+         tip: '這台用下垂均流：空載 50 V、滿載 49 V。電壓要在 Kelvin 端子量，600 A 流過治具銅排，每 0.1 mΩ 就差 60 mV。' },
+  PRT: { n: '保護功能', en: 'Protection', c: '#ff6b3d', eq: '電子負載、≥ 1000 A 短路開關、溫箱、Modbus 工具',
+         tip: '每次保護動作後讀狀態暫存器，確認是重試（retry）還是鎖死（latch），再用 Reset_Latch_Fault 或 Modbus 清除。' },
+  THM: { n: '熱與可靠度', en: 'Thermal', c: '#ff9a6b', eq: '溫箱、熱電偶 + 記錄器、進出風溫差量測、噪音計、燒機架',
+         tip: '30 kW 滿載的損耗約 770 W。熱電偶貼在 SiC、變壓器、DC-link 電容和 ORing 最熱的地方，每 10 分鐘變化 < 1 °C 才讀值。' },
+  COM: { n: '數位通訊與韌體', en: 'Comm / FW', c: '#5aa9ff', eq: 'USB–RS-485（Modbus）轉接器、上位機軟體、功率分析儀（比對讀值）',
+         tip: '讀值精度依負載分段：< 10%、10–20%、20–100% 的允許誤差不一樣，每一段都要和功率分析儀比對。' },
+  SAF: { n: '安規', en: 'Safety', c: '#ff4d5e', eq: '耐壓測試器（AC 5 kV / DC 10 kV）、1000 V 絕緣電阻計、接地電阻測試器、接觸電流量測網路',
+         tip: 'DC-link 在 800 V 時存了約 540 J。任何安規測試前先關直流電源、確認 DC-link < 60 V。耐壓時 HV+ / HV− 短接，50 V / RTN 和訊號一起短接。' },
+  EMC: { n: 'EMC', en: 'EMC', c: '#b48cff', eq: 'EMC 實驗室：DC LISN、接收機、天線、ESD 槍、EFT / Surge 產生器、DC 驟降產生器',
+         tip: '規格要求比 Class A 限值多 6 dB 餘裕。抗擾度測試時同時監看 Vout、DC_Loss_L 和 Modbus 通訊。' },
+  SYS: { n: '機櫃系統', en: 'System', c: '#5ad1ff', eq: '800 V 配電、多台 PSU、50 V 匯流排、BBU、示波器、伺服器負載',
+         tip: '同時量 800 V 輸入、50 V 匯流排、DC_Loss_L、每台 PSU 和 BBU 的電流，觸發點設在 800 V 中斷那一刻。' },
+};
+const TE_PROBES_800 = {
+  dcs:    ['800 V 直流電源輸出', 19.0, 3.4, -6.2],
+  vin:    ['Vin：高壓差動探棒（HV 介面盒）', 19.2, 2.7, -2.0],
+  iin:    ['直流電流探棒（HV+ 迴圈）', 20.2, 2.7, -3.6],
+  relay:  ['突波限制繼電器 / 電阻', -9.0, 2.2, -1.0],
+  link:   ['Vlink 高壓差動探棒', -5.75, 3.7, -1.8],
+  mid:    ['DC-link 中點（上下兩半）', -5.75, 3.7, 1.8],
+  vout:   ['Vout：Kelvin 端子（治具板）', 18.9, 1.75, 3.6],
+  ripple: ['示波器：漣波量測埠', 20.3, 1.75, 4.0],
+  load:   ['電子負載接線柱', 23.6, 2.45, 1.9],
+  sig:    ['RS-485 轉接器 / 控制面板', 23.6, 1.7, -3.1],
+  fxshunt:['參考分流器 600 A → 功率分析儀', 20.9, 1.9, 2.45],
+  capbank:['電容組 0 / 30 / 60 mF', 20.9, 2.5, -0.6],
+  short:  ['短路開關（≥ 1000 A）', 22.5, 2.3, 3.6],
+  ext:    ['外部 50 V 輸入（並聯 PSU / BBU）', 24.85, 2.0, 3.3],
+  shunt:  ['電流感測電阻', 12.6, 1.2, 0.95],
+  oring:  ['ORing MOSFET', 12.6, 1.1, 2.4],
+  pskill: ['PSKILL / Input Sense 針腳', 17.2, 3.1, -0.6],
+  fan:    ['風扇轉速 / 噪音計（1 m）', -14.5, 4.3, 0],
+  tcSw:   ['TC1 SiC 開關', -1.4, 3.3, -2.0],
+  tcLink: ['TC2 DC-link 電容', -5.75, 3.6, 2.6],
+  tcX:    ['TC3 變壓器', 3.3, 3.5, 1.0],
+  tcSr:   ['TC4 SR MOSFET', 5.6, 3.1, -2.0],
+  tcOr:   ['TC5 ORing / 輸出銅排', 12.6, 1.2, 3.0],
+  hipotP: ['Hi-pot：HV+ / HV− 短接（HV 測試埠）', 20.9, 3.1, -2.4],
+  hipotS: ['Hi-pot：50 V + RTN + 訊號短接', 18.3, 2.3, 1.8],
+  pe:     ['PE 刀片量測窗（插座上方）', 17.1, 3.2, -1.7],
+  chassis:['外殼裸金屬點（前面板）', -16.3, 1.5, 3.2],
+  lisn:   ['DC LISN（傳導量測）', 19.0, 1.6, -4.6],
+  bus:    ['治具 50 V 疊層銅排', 19.6, 1.8, 1.9],
+  psu2:   ['外部輸入：並聯 PSU #2–#6', 24.85, 2.2, 3.0],
+  bbu:    ['外部輸入：BBU', 24.85, 2.0, 2.5],
+};
+const TE_DEFECTS_800 = {
+  link:  { n: 'DC-link 電容容量不足', parts: ['dclink'], hint: '800 V 中斷時，是哪個零件在撐住輸出？',
+           ex: '10 顆 680 µF 電容裡有 3 顆用錯料（容量只有一半），DC-link 從約 1.7 mF 掉到約 1.2 mF。可用的能量變少，保持時間只剩約 4.4 ms（規格 ≥ 6 ms），DC_Loss_L 的預警也不到 5 ms，BBU 來不及接手。' },
+  esr:   { n: '輸出電容 ESR 偏高', parts: ['outcap'], hint: '漣波和負載階躍的電壓跌落，主要由輸出端哪個零件決定？',
+           ex: '輸出電容批次的 ESR 偏高，同樣的漣波電流在 ESR 上產生更大的壓降：漣波約 610 mVp-p（規格 ≤ 500），50↔90% 負載階躍的跌落也超過 1.5 V。' },
+  pre:   { n: '突波限制繼電器提早吸合', parts: ['precharge', 'dsp_pri'], hint: '插入帶電的 800 V 時，是誰在限制 DC-link 的充電電流？',
+           ex: 'Primary MCU 的繼電器時序參數寫錯：DUT 一插入、DC-link 還沒充電，旁路繼電器就吸合，27 Ω 限流電阻被短路。湧入電流只剩線路和電容 ESR 在限制，衝到約 1,600 A，雙極保險絲熔斷。零件是限流電阻 + 繼電器，錯的時序存在 Primary MCU。' },
+  bal:   { n: '均壓電阻開路', parts: ['dclink'], hint: '兩組電容串聯分擔 800 V，靠什麼讓上下兩半的電壓一樣？',
+           ex: 'DC-link 上半的均壓（放電）電阻有一顆空焊，上下兩半的漏電流不一樣，中點漂移：上半約 444 V、下半約 356 V。上半先碰到 470 V 保護，所以輸入過壓測試在約 862 V 就跳脫（應在 900 V）；長期下來上半的電容也會過壓劣化。' },
+  pskill:{ n: 'PSKILL 短針偵測失效', parts: ['connector'], hint: '拔出 PSU 時，誰負責在電源刀片分開之前通知 PSU 停機？',
+           ex: '連接器的 PSKILL 短針彎針，訊號一直被讀成「已插好」。帶載拔出時 PSU 不知道要停機，電源刀片在通電狀態下分開，800 V 和 50 V 刀片都會拉出直流電弧；插入時也會在還沒插到底就開機。輸入繼電器沒有斷開，拔出後針腳上還留著約 590 V。' },
+  shunt: { n: '電流感測校正錯誤', parts: ['shunt', 'dsp_sec'], hint: '輸出電流是靠哪個零件量出來的？',
+           ex: '產線寫入二次側 DSP 的電流校正值錯了，Iout 讀值偏高約 9%。OCP 因此在約 108% 就動作（規格 115–120%），均流和遙測讀值也跟著偏掉。量測元件是分流電阻，校正值存在二次側 DSP。' },
+  llc:   { n: 'LLC 諧振電容公差過大', parts: ['resonant'], hint: '三組 LLC 電流不平均，通常是哪組元件的公差造成？',
+           ex: '其中一組諧振電容偏離約 8%，三組 LLC 的電流分配變成約 38% / 33% / 29%。交錯的漣波抵消變差，輸入反射漣波變大；最重的那一組損耗和溫度都偏高，滿載效率掉了約 1%。' },
+  fan:   { n: '風扇軸承劣化', parts: ['fan'], hint: '溫升和噪音一起異常，先看散熱系統。',
+           ex: '兩顆風扇中一顆軸承磨損，同樣的 PWM 命令下轉速少約 25%：風量不足讓零件溫升和進出風溫差超標，噪音變大，但 FW 沒有發出轉速告警、琥珀燈也沒亮。' },
+  xfmr:  { n: '變壓器絕緣膠帶破損', parts: ['xfmr'], hint: '跨越 800 V 側與 50 V 側隔離邊界的主要零件是？',
+           ex: '其中一顆主變壓器的一次、二次繞組之間的絕緣膠帶在繞線時刮破，7600 Vdc 耐壓在 38 秒崩潰，1000 V 絕緣電阻也掉到只有幾 MΩ。' },
+  ycap:  { n: 'Y 電容漏件', parts: ['emi'], hint: '哪個零件負責把開關雜訊擋在電源裡面？',
+           ex: 'DC EMI 濾波器的 Y 電容沒有上件，共模雜訊沒有回流路徑，傳導發射在低頻段超標；傳導抗擾測試時 Modbus 也會出錯。（保護導體電流反而變小，所以安規量不出來。）' },
+  oring: { n: 'ORing MOSFET 閘極驅動異常', parts: ['oring'], hint: '防止匯流排電流倒灌回 PSU 的是哪個零件？',
+           ex: 'ORing 控制器的閘極驅動異常：熱插入時 MOSFET 直接全導通、沒有限流，關機時又不會關斷，50 V 匯流排的電流倒灌回 PSU。' },
+  // fixture / measurement-setup faults: the DUT is fine, the bench is not
+  fxgnd: { n: '漣波量測埠接地彈片斷裂', parts: ['fx:fx_ripple'], fixture: true, hint: 'DUT 不一定有問題，你的示波器設定也沒錯。訊號是從治具哪個元件進示波器的？',
+           ex: '治具漣波量測埠的接地彈片斷了，同軸線的屏蔽只能經過一條長地線繞回 RTN。這個大接地迴路收到 LLC 切換的高頻雜訊，量到約 950 mV 的「假漣波」。接地接好後，漣波回到正常的 210 mV 左右。' },
+  fxsense: { n: '電壓量測線接錯位置', parts: ['fx:fx_kelvin'], fixture: true, hint: 'PSU 的電壓沒問題，問題在你量在哪裡。',
+           ex: '電壓表的量測線接在負載接線柱上，沒有接 Kelvin 端子。量到的電壓包含 600 A 流過治具銅排、分流器和接點的壓降（約 0.45 V），所以 Vout 看起來偏低、下垂變大，效率也被算低了。' },
+  fxhv:  { n: '電流探棒沒有消磁歸零', parts: ['fx:fx_hvbox'], fixture: true, hint: '插入之前電流應該是 0。波形一開始在哪裡？',
+           ex: 'HV 介面盒上的直流電流探棒上次量完大電流後沒有消磁（degauss）、也沒有歸零，帶著約 18 A 的直流偏移。插入前的電流基線就不在 0，湧入和再衝電流的峰值都多了 18 A，看起來超標。消磁、歸零後重測就正常。' },
+};
+const TE_SAMPLES_800 = [
+  { k: 's1', n: '#001 · Golden 樣品', d: [], desc: '已知良品，所有測項都應該 PASS。先用它熟悉每個測項的正常波形。' },
+  { k: 's2', n: '#011 · EVT 樣品', d: ['link', 'esr'] },
+  { k: 's3', n: '#024 · EVT 樣品', d: ['pre', 'shunt'] },
+  { k: 's4', n: '#047 · DVT 樣品', d: ['bal', 'ycap', 'fan'] },
+  { k: 's5', n: '#081 · DVT 樣品', d: ['pskill', 'oring', 'xfmr', 'llc'] },
+  { k: 's6', n: '#090 · 治具除錯', d: ['fxgnd', 'fxsense', 'fxhv'], desc: '這台 DUT 其實是良品，但有 <b>3</b> 個問題出在治具或量測接法，量出了假的 FAIL。找出是哪個治具元件（在治具板上點），接好後重測。' },
+  { k: 'blind', n: '盲測樣品（隨機 2–3 個問題）', d: null },
+  { k: 'chal', n: '時程挑戰（24 h 預算 · 3 個問題）', d: null, chal: true, budget: 24,
+    desc: 'DVT 時程很緊：你只有 <b>24 小時</b>的測試時間，這台藏了 <b>3</b> 個隨機問題。每個測項旁邊標了要花的時數（EMC 要排實驗室、燒機要 72 h）。挑時數少又最可能抓到問題的測項，找完按「提交報告」結算。' },
+];
+/* the 800 V bench: DC source + power analyzer behind the board, a blind-mate receptacle instead of busbar blades */
+const FIX_DEFS_800 = [
+  { id: 'fx_rcpt', name: '盲插連接器插座', en: 'Blind-mate Receptacle · 800 V / PE / 50 V', tests: ['IN-03', 'IN-10', 'OUT-12', 'OUT-13', 'SAF-04', 'SAF-12'],
+    desc: '和機櫃電源架一樣的盲插插座：PSU 推進去時，背面的 HV+ / HV−、PE、50 V / RTN 刀片和訊號針一次對上。PE 刀片最長、最先接觸；PSKILL 和 Input Sense 最短、最後接觸。上方有一個 PE 量測窗，接地測試的探針可以直接頂到 PSU 的 PE 刀片，不經過治具的配線。',
+    specs: [['額定', '800 Vdc / 50 A（高壓區）、50 V / 700 A（低壓區）'], ['接觸順序', 'PE → 電源刀片 → 訊號 → PSKILL'], ['壽命', '依連接器規格（例 ≥ 250 次插拔）']],
+    tip: '治具插座插拔次數多了，接觸電阻會變大：800 V 刀片發熱、50 V 刀片壓降變大。要記錄插拔次數、定期量接觸電阻。' },
+  { id: 'fx_hvbox', name: 'HV 介面盒', en: 'HV Interface Box · Contactor / Fuses / Probe Points', tests: ['IN-01', 'IN-02', 'IN-03', 'IN-04', 'IN-05', 'IN-06', 'IN-09', 'HU-01', 'HU-02', 'EFF-01', 'SAF-01', 'SAF-02', 'SAF-11'],
+    desc: '800 V 從直流電源進到這個橘色盒子，經過直流接觸器和 1000 V 保險絲再接到插座。盒子上有電流探棒用的 HV+ 迴圈（在絕緣護套裡）、差動探棒用的護套式量測端子、放電電阻和互鎖：蓋子一打開，接觸器就斷開並把電容放電。紅燈亮代表裡面有高壓。耐壓測試時，HV+ / HV− 短路插頭插在上方的測試埠。',
+    specs: [['額定', '1000 Vdc，≥ 50 A'], ['保護', '直流接觸器、1000 Vdc 保險絲、互鎖 + 放電電阻'], ['量測', '電流探棒迴圈、護套式 4 mm 端子']],
+    tip: '直流電流探棒（霍爾式）每次量測前都要消磁、歸零，量過大電流後尤其要做；不然直流偏移會讓湧入電流的峰值整個偏掉。' },
+  { id: 'fx_sig', name: '訊號插座', en: 'Signal Insert · Modbus / PSKILL / DC_Loss_L / Address', tests: ['COM-01', 'COM-04', 'COM-05', 'OUT-09', 'HU-02', 'PRT-08'],
+    desc: '插座中間的訊號區：RS-485（Modbus）、I²C、位址腳 A0–A3、Alert、Reset_Latch_Fault、SYNC_START、ISHARE、DC_Loss_L、Present，以及 PSKILL 和 Input Sense。',
+    specs: [['針腳', '24 pin'], ['短針', 'PSKILL：最後接觸、最先斷開'], ['參考地', 'Input Sense 以 PE 為參考']],
+    tip: 'PSKILL 是最短的針：PSU 拔出時它最先斷開，PSU 立刻停止輸出、斷開輸入繼電器，等電源刀片分開時已經沒有電流，不會拉弧。' },
+  { id: 'fx_bus', name: '50 V 疊層銅排', en: 'Laminated 50 V Busbar · +50 V / RTN', tests: ['OUT-01', 'OUT-02', 'OUT-12', 'OUT-13', 'EFF-01'],
+    desc: '兩層銅板中間夾絕緣片（+50 V 在上、RTN 在下），把 600 A 從插座送到分流器和負載接線柱。兩層的電流方向相反，迴路電感很小，動態負載的電流才拉得快。',
+    specs: [['額定', '≥ 700 A 連續'], ['材料', '紫銅鍍錫，每層 3 mm'], ['電感', '< 10 nH']],
+    tip: '600 A 流過 0.1 mΩ 就有 60 mV 壓降、36 W 發熱。銅排的每個鎖點都要照扭力鎖緊，定期量壓降。' },
+  { id: 'fx_kelvin', name: 'Kelvin 量測端子', en: 'Kelvin Sense Jacks · Vout+ / Vout−', tests: ['OUT-01', 'OUT-02', 'OUT-03', 'EFF-01', 'EFF-02'],
+    desc: '從插座背面、最靠近 PSU 刀片的地方單獨拉兩條細線到香蕉端子，給電壓表量 Vout。這兩條線沒有大電流，量到的是 PSU 連接器上真正的電壓。',
+    specs: [['接點', '插座背面的 50 V / RTN 刀片根部'], ['用途', 'Vout 設定點、下垂、效率計算']],
+    tip: '600 A 時，治具銅排、分流器和接點加起來約 0.75 mΩ，就有 0.45 V 壓降。量在負載接線柱上，Vout 會看起來低了將近 1%。' },
+  { id: 'fx_ripple', name: '漣波量測埠', en: 'Ripple & Noise Port · 0.1 µF', tests: ['OUT-04', 'OUT-05'],
+    desc: '在 PSU 連接器的 50 V / RTN 之間並一顆 0.1 µF 電容，再用同軸線直接接示波器。規格的漣波定義在 5 Hz–100 MHz，所以示波器用 100 MHz 頻寬限制。',
+    specs: [['電容', '0.1 µF（規格要求在量測點）'], ['示波器', '100 MHz 頻寬限制'], ['上限', '≤ 500 mVp-p']],
+    tip: '這台的規格頻寬是 100 MHz，不是常見的 20 MHz：開成 20 MHz，20–100 MHz 的雜訊被濾掉，讀值會偏低。' },
+  { id: 'fx_shunt', name: '參考分流器', en: 'Reference Current Shunt · 600 A / 60 mV', tests: ['COM-02', 'COM-03', 'EFF-01', 'OUT-11', 'PRT-01'],
+    desc: '精密分流器串在 +50 V 那一層銅排上，壓降接到功率分析儀，量出真正的輸出電流。用來比對 PSU 回報的 Iout，也用來算效率。',
+    specs: [['規格', '600 A / 60 mV（0.1 mΩ），0.1% 精度'], ['發熱', '600 A 時約 36 W']],
+    tip: '分流器在 600 A 時會發熱 36 W，阻值會隨溫度漂移。要求高精度時，等它熱穩定再讀。' },
+  { id: 'fx_caps', name: '可切換電容組', en: 'Switchable Bus Capacitor Bank · 0 / 30 / 60 mF', tests: ['OUT-08', 'OUT-05', 'OUT-12'],
+    desc: '用繼電器把 0 / 30 / 60 mF 的電容切到 50 V 銅排上，模擬機櫃匯流排和伺服器輸入端的大電容。規格要求接 60 mF 也要能正常啟動，動態響應要在有、無 60 mF 時都測。',
+    specs: [['電容量', '0 / 30 / 60 mF'], ['耐壓', '80 V'], ['切換', '繼電器 K1 / K2']],
+    tip: '60 mF 充到 50 V 存了 75 J。拆治具前先用放電電阻把電容組放電。' },
+  { id: 'fx_load', name: '負載接線柱', en: 'Load Studs → Electronic Load', tests: ['OUT-02', 'OUT-05', 'PRT-01', 'EFF-01'],
+    desc: 'M12 銅柱把疊層銅排接到電子負載。600 A 要用好幾條粗線並聯，正負線綁在一起走，迴路電感才小。',
+    specs: [['線材', '每極 4 × 95 mm²'], ['長度', '越短越好（< 1 m）']],
+    tip: '規格的動態負載要 5 A/µs。負載線太長、正負分開走，線路電感就讓電流變化做不出來，量到的是治具的極限，不是 PSU 的。' },
+  { id: 'fx_eload', name: '電子負載（3 × 10 kW）', en: 'Electronic Load · 3 × 10 kW, 50 V / 720 A', tests: ['OUT-02', 'OUT-05', 'OUT-06', 'PRT-01', 'EFF-01', 'OUT-11'],
+    desc: '三台 10 kW 負載並聯吸收 30 kW。可以設定定電流、動態階躍（5 A/µs）、脈衝負載（140% 50 ms、160% 400 µs）和 OCP 掃描。',
+    specs: [['容量', '3 × 10 kW，合計 ≥ 720 A'], ['斜率', '≥ 5 A/µs'], ['模式', 'CC、CR、CP、動態、脈衝']],
+    tip: '並聯的負載要設成主從模式同步動作，不然動態階躍時三台的時間差會讓波形變形。' },
+  { id: 'fx_short', name: '短路測試開關', en: 'Short-circuit Switch · ≥ 1000 A', tests: ['PRT-02', 'SYS-03'],
+    desc: '用多顆並聯的 MOSFET 和接觸器把 +50 V 短到 RTN，由按鈕或示波器同步訊號觸發。50 V 匯流排的短路電流可以超過 1000 A，開關和線材都要夠大。',
+    specs: [['額定', '≥ 1000 A 峰值'], ['短路阻抗', '< 1 mΩ'], ['觸發', '按鈕或同步訊號']],
+    tip: '50 V、600 A 的電源短路時能量很大。測試前確認短路開關的額定、所有螺絲鎖緊，人員戴護目鏡。' },
+  { id: 'fx_ext', name: '外部 50 V 輸入', en: 'External 50 V Bus Input · parallel PSU / BBU', tests: ['OUT-12', 'OUT-14', 'PRT-07', 'SYS-01', 'SYS-05'],
+    desc: '接另一台 PSU、BBU 或 50 V 直流電源到治具銅排，讓匯流排在 DUT 還沒開機時就有電，做熱插入、防逆流、倒灌和 BBU 系統測試。',
+    specs: [['輸入', '50 V，≥ 600 A'], ['保護', '串聯接觸器 + 保險絲']],
+    tip: '做防逆流測試時，在外部電源和銅排之間串一個電流計：DUT 關機時這裡量到的就是倒灌電流。' },
+  { id: 'fx_ctrl', name: '控制面板', en: 'Control Panel · Reset_Latch_Fault / SYNC_START / A0–A3 / LEDs', tests: ['OUT-07', 'OUT-09', 'PRT-08', 'COM-04', 'COM-05', 'COM-10'],
+    desc: '按鈕送出 Reset_Latch_Fault 清除鎖死；開關控制 SYNC_START；DIP 開關設定位址 A0–A3（12 個槽位）；LED 顯示 DC_Loss_L、Alert、Present。',
+    specs: [['位址', 'A0–A3：槽位 1 = 0000 … 槽位 12 = 1011'], ['LED', 'DC_Loss_L、Alert、Present']],
+    tip: '把 12 個位址都試一遍，確認每個位址都能正確回應，也確認沒有兩個位址回應同一個命令。' },
+  { id: 'fx_usb', name: 'RS-485 / I²C 轉接器', en: 'USB-to-RS-485 (Modbus) / I²C Adapter', tests: ['COM-01', 'COM-02', 'COM-03', 'COM-06', 'COM-07', 'COM-08', 'COM-09', 'COM-11'],
+    desc: '把電腦的 USB 轉成 RS-485（Modbus RTU，最高 115.2 kbit/s）和 I²C。上位機軟體用它讀寫暫存器、記錄讀值、更新韌體。治具上有 120 Ω 終端電阻和偏壓電阻。',
+    specs: [['介面', 'RS-485 半雙工，≤ 115.2 kbit/s'], ['終端', '120 Ω + 偏壓電阻']],
+    tip: 'Modbus 讀不到時先查：位址、鮑率、A / B 線有沒有接反、終端電阻。' },
+  // instruments (kind 'inst')
+  { id: 'fx_dcs', kind: 'inst', name: '800 V 直流電源', en: 'Programmable DC Source · 0–1000 V, ≥ 40 kW', tests: ['IN-01', 'IN-02', 'IN-03', 'IN-04', 'IN-05', 'IN-06', 'IN-08', 'HU-01', 'HU-02', 'HU-03', 'HU-04', 'HU-05', 'EFF-01', 'EFF-03', 'EMC-08', 'SYS-01'],
+    desc: '可程控直流電源代替機櫃的 800 V 配電。可以設定電壓、限流，也能跑程序：緩升緩降、短暫中斷、驟降。中斷測試要用它的快速關斷功能，或在輸出串一個高壓固態開關，DUT 端的電壓才會真的掉到 0。',
+    specs: [['輸出', '0–1000 V，≥ 40 kW'], ['程序', 'ramp、dropout、dip'], ['保護', 'OVP、限流、緊急停止']],
+    tip: '直流電源的輸出電容在「關閉」後還會撐住電壓一段時間。量保持時間時一定要在 DUT 端看 Vin，確認中斷的那一刻電壓真的掉了。' },
+  { id: 'fx_pa', kind: 'inst', name: '功率分析儀', en: 'Power Analyzer · DC In / 50 V Out', tests: ['IN-02', 'IN-08', 'EFF-01', 'EFF-02', 'EFF-03', 'EFF-04', 'COM-02', 'COM-03'],
+    desc: '一組通道量 800 V 輸入（電壓 + 電流感測器），另一組接治具的參考分流器和 Kelvin 端子量 50 V 輸出，同時取樣算出效率。Modbus 讀值精度也是拿它當標準。',
+    specs: [['精度', '功率 ± 0.05% 等級'], ['通道', 'DC 輸入 1 組、輸出 1 組'], ['量測', 'U、I、P、η']],
+    tip: '效率 97.5% 時損耗只有 2.5%：功率量測差 0.1%，損耗就差 4%。輸入和輸出要同時取樣、同一個積分時間。' },
+  { id: 'fx_hipot', kind: 'inst', name: '耐壓測試器（Hi-Pot）', en: 'Hipot Tester · AC 5 kV / DC 10 kV', tests: ['SAF-01', 'SAF-02', 'SAF-10', 'SAF-11', 'SAF-03', 'SAF-04'],
+    desc: '在兩組電路之間加上高電壓，看絕緣會不會崩潰。這台的加強絕緣要 7600 Vdc，超過測試器 5 kV 的 AC 範圍，所以用 DC 模式。也能量 1000 V 絕緣電阻和接地連續性（四線制、大電流）。上方的警示燈在輸出高壓時會閃。',
+    specs: [['輸出', 'AC 0–5 kV、DC 0–10 kV'], ['跳脫', '0.1–20 mA 可設'], ['安全', '警示燈、互鎖、測後自動放電']],
+    tip: '耐壓前：關直流電源、拔掉 800 V 輸入線、確認 DC-link < 60 V，HV+ / HV− 短接、50 V / RTN 和訊號一起短接。DC 耐壓後 DUT 的電容會帶著幾千伏，一定要等放電完成。' },
+  { id: 'fx_scope', kind: 'inst', name: '示波器', en: 'Oscilloscope · 4 ch, 500 MHz, 8-bit', tests: ['OUT-04', 'OUT-05', 'HU-01', 'HU-02', 'IN-03', 'IN-04'],
+    desc: '漣波、動態響應、保持時間、湧入電流這些波形都靠它量。量漣波時 CH1 用同軸線接治具的漣波量測埠：1 MΩ 輸入、AC 耦合、100 MHz 頻寬限制、倍率 1×。量 800 V 要用高壓差動探棒。',
+    specs: [['頻寬', '500 MHz（可限制在 20 / 100 MHz）'], ['ADC', '8-bit，滿刻度 8 格'], ['輸入', '1 MΩ / 50 Ω，AC / DC 耦合']],
+    tip: '示波器的地接大地。用一般探棒的接地夾去碰 800 V 的 HV−，等於把 HV− 接地，會短路或打壞探棒：量高壓一律用差動探棒。' },
+];
+// what the DC source is set to for each item: [voltage, current / program, state on|off|seq, note]
+const DC_STD = ['800.0 V', '38.5 A · 限流 45 A', 'on', '100% 負載'];
+const TE_DC_800 = {
+  'IN-01': ['760–840 V', '限流 45 A', 'seq', '電壓掃描 3 點'], 'IN-02': ['760.0 V', '40.5 A', 'on', '最低輸入、滿載'],
+  'IN-03': ['800.0 V', '待命，DUT 未插入', 'on', '插入帶電的 800 V'], 'IN-04': ['800.0 V', '中斷 3 ms', 'seq', '中斷後恢復'],
+  'IN-05': ['800→700 V', '2 V/s', 'seq', '緩降到欠壓再升回'], 'IN-06': ['840→920 V', '2 V/s', 'seq', '緩升到過壓'],
+  'IN-07': ['800.0 V', '19.3 A', 'on', '50% 負載'], 'IN-08': ['800.0 V', '0.04 A', 'on', '主輸出關閉'],
+  'IN-10': ['800.0 V', '待命，DUT 未插入', 'on', '熱插入'],
+  'HU-01': ['800 V → 0', '固態開關', 'seq', '中斷 10 ms'], 'HU-02': ['800 V → 0', '固態開關', 'seq', '中斷 10 ms'], 'HU-03': ['800 V → 0 → 800', '', 'seq', '中斷後恢復'],
+  'HU-04': ['800.0 V', '中斷 3 ms × 10', 'seq', '每秒一次'], 'HU-05': ['800 V → 0 → 800', '', 'seq', '中斷 10 ms 後恢復'],
+  'EFF-01': ['800.0 V', '10–100% 負載', 'on', '熱穩定後讀值'], 'EFF-02': ['800.0 V', '10–100% 負載', 'on', '熱穩定後讀值'], 'EFF-03': ['760–840 V', '50% 負載', 'seq', '三個輸入電壓'],
+  'OUT-03': ['760–840 V', '100% 負載', 'seq', '線性調整率'], 'OUT-07': ['800.0 V', '', 'seq', '插入後開機'], 'OUT-13': ['800.0 V', '', 'on', '滿載拔出 DUT'],
+  'EMC-08': ['800 V', '驟降 / 中斷', 'seq', 'IEC 61000-4-29'], 'SYS-01': ['800 V → 0', '', 'seq', '800 V 中斷'], 'SYS-02': ['0 → 800 V', '', 'seq', '恢復供電'],
+};
+function teAcFor800(id) {
+  const cat = id.split('-')[0];
+  const st = TE_DC_800[id] || (cat === 'SAF' && !['SAF-05', 'SAF-06', 'SAF-07', 'SAF-12'].includes(id) ? ['—', '', 'off', '改接安規測試器']
+    : cat === 'THM' ? ['760.0 V', '40.5 A', 'on', '最差情況：低壓滿載'] : cat === 'EMC' ? ['800.0 V', '經 DC LISN', 'on', 'EMC 實驗室'] : DC_STD);
+  return [st, null];
+}
+// power-analyzer readout: 800 V input and efficiency instead of power factor
+function tePaFor800(id, ac) {
+  const src = ac[0]; if (src[2] === 'off') return null;
+  const V = parseFloat(src[0]) || 800;
+  const P = { 'IN-08': 31, 'IN-07': 15230, 'EFF-03': 15230 }[id] ?? 30770;
+  return { V, P, I: P / V, r4: ['η', P < 100 ? '---' : P < 20000 ? '98.5%' : '97.5%'] };
+}
+const FIX_LABEL_AT_800 = { fx_dcs: [16.6, 0.9, -7.6], fx_pa: [16.6, 2.5, -7.6], fx_hipot: [-20.3, 2.2, 3.4] };
+/* hi-pot: the reinforced level is above the tester's 5 kV AC range, and the input Y capacitors are large, so DC is the method */
+const HP_REQ_800 = {
+  'P-S':  { name: '800 V 輸入–二次側（加強絕緣）', pair: ['pri', 'sec'], AC: 5400, DC: 7600, dwell: 60, leakAC: 4.6, cap: 2.0, brk: ['xfmr', 38], pref: 'DC' },
+  'P-PE': { name: '800 V 輸入–外殼（基本絕緣）', pair: ['pri', 'pe'], AC: 2700, DC: 3800, dwell: 60, leakAC: 37, cap: 3.0, ycap: 'ycap', pref: 'DC', acBig: true },
+  'S-PE': { name: '二次側–外殼（功能絕緣）', pair: ['sec', 'pe'], AC: 500, DC: 707, dwell: 60, leakAC: 0.2, cap: 1.0 },
+  'PROD': { name: '800 V 輸入–外殼（產線 1 s，電壓 × 1.2）', pair: ['pri', 'pe'], AC: 3240, DC: 4560, dwell: 1, leakAC: 44, cap: 1.0, ycap: 'ycap', pref: 'DC', acBig: true },
+};
+const HP_NODES_800 = { pri: 'HV+ 與 HV− 短接（HV 測試埠）', hvp: '只接 HV+', sec: '+50 V、RTN 和訊號一起短接', pe: '外殼 / PE' };
+const HP_OPTS_800 = { hv: Object.keys(HP_NODES_800), ret: Object.keys(HP_NODES_800), mode: ['AC', 'DC'], v: ['500', '707', '2700', '3240', '3800', '4560', '5000', '5400', '7600', '10000'], ramp: ['0', '1', '5'], dwell: ['1', '60'], trip: ['0.5', '1', '5', '10', '20'] };
+/* ripple: 100 MHz bandwidth and a 0.1 µF capacitor at the measuring point (OCP), 500 mVp-p */
+const SC_OPTS_800 = { conn: ['port', 'spring', 'clip', 'load'], bw: ['20', '100', 'full'], coup: ['AC', 'DC'], term: ['1M', '50'], ratio: ['1', '10'], scale: ['10', '50', '100', '200', '1000'] };
+const SC_TXT_800 = {
+  conn: { port: '治具漣波量測埠（0.1 µF）+ 同軸線', spring: '10× 探棒 + 彈簧接地針，點在 PSU 連接器', clip: '10× 探棒 + 15 cm 鱷魚夾接地', load: '10× 探棒，量在電子負載端子' },
+  bw: { '20': '20 MHz 頻寬限制', '100': '100 MHz 頻寬限制', full: '全頻寬（500 MHz）' }, coup: { AC: 'AC', DC: 'DC' }, term: { '1M': '1 MΩ', '50': '50 Ω' }, ratio: { '1': '1×', '10': '10×' },
+  scale: { '10': '10 mV/div', '50': '50 mV/div', '100': '100 mV/div', '200': '200 mV/div', '1000': '1 V/div' } };
+const SC_GOOD_800 = { conn: 'port', bw: '100', coup: 'AC', term: '1M', ratio: '1', scale: '200' };
+const RIP_800 = { lim: 500, base: 210, esr: 610, vdc: 49, bw: '100', bwTxt: '這台的漣波規格定義在 5 Hz–100 MHz（100 MHz 頻寬限制）', capTxt: '規格要求在量測點並聯 0.1 µF 電容' };
+
+/* ---------- 800 V waveforms ---------- */
+// hot insertion into a live 800 V bus: the DC-link charges through 27 Ω and the bypass relay closes at 95 %
+function wDcInrush(pk, lim, o = {}) {
+  const T = 0.2, t0 = 0.012, early = !!o.early, off = o.off || 0;
+  const tau = early ? 0.0006 : 0.046, trel = early ? t0 + 0.0003 : t0 + 0.138;
+  const top = Math.max(lim, pk + off) * 1.15;
+  return { k: 'lanes', tdiv: '20 ms/div', lanes: [
+    { n: 'Vin（DUT 端，V）', lo: -50, hi: 900, c: '#ffb547', f: x => x * T < t0 ? 0 : 800 },
+    { n: 'Iin 輸入電流（A）', lo: -top * 0.08, hi: top, c: '#5ad1ff', lines: [[lim, `上限 ${lim} A`, RED]], f: x => {
+      const t = x * T; if (t < t0) return off; const d = t - t0;
+      return off + pk * Math.exp(-d / tau) + (early ? 0 : 6 * Math.exp(-Math.max(0, t - trel) / 0.002) * (t >= trel ? 1 : 0)); } },
+    { n: 'Vlink（V）', lo: 0, hi: 900, c: '#ff4d4d', f: x => { const t = x * T; return t < t0 ? 0 : 800 * (1 - Math.exp(-(t - t0) / tau)); } },
+    { n: '旁路繼電器', lo: -0.3, hi: 1.3, c: '#e59cff', f: x => x * T >= trel ? 1 : 0 }],
+    marks: [[t0 / T, '插入（電源刀片接觸）', '#ffb547'], [trel / T, early ? '繼電器提早吸合' : '95%：繼電器旁路電阻', '#e59cff']] };
+}
+// a 3 ms 800 V dropout and the current that tops the DC-link up again when it returns (re-rush)
+function wReRush(pk, dur, lim, o = {}) {
+  const T = 0.03, t0 = 0.006, t1 = t0 + 0.003, off = o.off || 0, Iss = 38.5, vmin = o.vmin || 735, tau = dur / 3000;
+  const top = Math.max(lim, pk + off) * 1.15;
+  return { k: 'lanes', tdiv: '3 ms/div', lanes: [
+    { n: 'Vin（DUT 端，V）', lo: -50, hi: 900, c: '#ffb547', f: x => { const t = x * T; return t >= t0 && t < t1 ? 0 : 800; } },
+    { n: 'Iin 輸入電流（A）', lo: -top * 0.08, hi: top, c: '#5ad1ff', lines: [[lim, `150% = ${fx(lim, 1)} A`, RED]], f: x => { const t = x * T; return off + (t < t0 ? Iss : t < t1 ? 0 : Iss + (pk - Iss) * Math.exp(-(t - t1) / tau)); } },
+    { n: 'Vlink（V）', lo: 600, hi: 820, c: '#ff4d4d', lines: [[640, '640 V：LLC 下限', RED]], f: x => { const t = x * T; if (t < t0) return 800; if (t < t1) return 800 - (800 - vmin) * (t - t0) / 0.003; return 800 - (800 - vmin) * Math.exp(-(t - t1) / tau); } }],
+    marks: [[t0 / T, '800 V 中斷 3 ms', '#ffb547'], [t1 / T, '恢復', '#3ddc84']] };
+}
+// 800 V removed at full load: the DC-link carries the output down to 640 V; DC_Loss_L warns first
+function wDcHold(H, tA) {
+  const T = 0.012, t0 = 0.0015, tH = t0 + H / 1000, ta = t0 + tA / 1000;
+  return { k: 'lanes', tdiv: '1.2 ms/div', lanes: [
+    { n: 'Vin（DUT 端，V）', lo: -50, hi: 900, c: '#ffb547', f: x => x * T < t0 ? 800 : 0 },
+    { n: 'Vlink（V）', lo: 560, hi: 820, c: '#ff4d4d', lines: [[640, '640 V：LLC 下限', RED]], f: x => { const t = x * T; if (t < t0) return 800; const d = (t - t0) * 1000, v2 = 640000 - 230400 * d / H; return v2 > 409600 ? Math.sqrt(v2) : 640 - (d - H) * 40; } },
+    { n: 'Vout（V）', lo: 0, hi: 54, c: '#2fd4b5', lines: [[48, '48 V', AMB]], f: x => { const t = x * T; return t < tH ? 49 : Math.max(0, 48 - (t - tH) * 12000); } },
+    { n: 'DC_Loss_L', lo: -0.3, hi: 1.3, c: '#5aa9ff', f: x => x * T < ta ? 1 : 0 }],
+    marks: [[t0 / T, '800 V 移除', '#ffb547'], [(t0 + 0.006) / T, '要求 ≥ 6 ms', 'rgba(200,215,230,.7)'], [ta / T, 'DC_Loss_L ↓', '#5aa9ff'], [tH / T, `Vout < 48 V（${fx(H)} ms）`, '#2fd4b5']] };
+}
+// hot removal: PSKILL (the shortest pin) breaks first, so the PSU has stopped before the power blades separate
+function wPskill(ok) {
+  const T = 0.01, tk = 0.002, tsep = 0.0062, Iin = 38.5, tstop = ok ? tk + 0.00005 : tsep;
+  return { k: 'lanes', tdiv: '1 ms/div', lanes: [
+    { n: 'PSKILL（短針，高 = 已插好）', lo: -0.3, hi: 1.3, c: '#e59cff', f: x => x * T < tk || !ok ? 1 : 0 },
+    { n: '電源刀片接觸', lo: -0.3, hi: 1.3, c: '#ffb547', f: x => x * T < tsep ? 1 : 0 },
+    { n: 'Iin 輸入電流（A）', lo: -5, hi: 60, c: '#5ad1ff', f: x => { const t = x * T; if (t < tstop) return Iin; if (ok) return Iin * Math.exp(-(t - tstop) / 0.0001); const d = t - tsep; return d < 0.0018 ? Iin * (0.6 + 0.4 * Math.abs(nz(x * 90))) * (1 - d / 0.0018) : 0; } },
+    { n: 'Vbus 50 V（V）', lo: 44, hi: 52, c: '#2fd4b5', lines: [[47.5, '47.5 V', AMB]], f: x => { const t = x * T; return t < tstop ? 49 : 49 - (ok ? 0.5 : 1.6) * Math.exp(-(t - tstop) / 0.0012) * Math.min(1, (t - tstop) / 0.0002); } }],
+    marks: [[tk / T, 'PSKILL 斷開', '#e59cff'], [tsep / T, '電源刀片分開', '#ffb547']].concat(ok ? [] : [[(tsep + 0.0003) / T, '直流電弧', '#ff4d5e']]) };
+}
+// voltage left on the DUT's HV+ / HV− blades after it is pulled out
+function wResid(ok) {
+  const T = 3, t0 = 0.3;
+  return { k: 'lanes', tdiv: '0.3 s/div', lanes: [
+    { n: '針腳電壓 HV+ – HV−（V）', lo: 0, hi: 900, c: '#ff4d4d', lines: [[60, '60 V', RED]], f: x => { const t = x * T; if (t < t0) return 800; const d = t - t0; return ok ? 800 * Math.exp(-d / 0.05) : (d < 0.08 ? 800 - 80 * d / 0.08 : 720 * Math.exp(-(d - 0.08) / 9.6)); } },
+    { n: '輸入繼電器', lo: -0.3, hi: 1.3, c: '#e59cff', f: x => x * T < t0 + 0.0002 || !ok ? 1 : 0 }],
+    marks: [[t0 / T, '拔出 DUT', '#ffb547'], [(t0 + 2) / T, '2 s', 'rgba(200,215,230,.8)']] };
+}
+// slow input ramp down and back up: undervoltage shutdown and restart with hysteresis
+function wDcBrown(off, on) {
+  const T = 120, vin = t => t < 10 ? 800 : t < 60 ? 800 - (t - 10) * 2 : t < 70 ? 700 : t < 120 ? 700 + (t - 70) * 2 : 800;
+  const xo = (10 + (800 - off) / 2) / T, xn = (70 + (on - 700) / 2) / T;
+  return { k: 'lanes', tdiv: '12 s/div · 2 V/s', lanes: [
+    { n: 'Vin（V）', lo: 680, hi: 820, c: '#ffb547', lines: [[off, `關 ${fx(off)}`, AMB], [on, `開 ${fx(on)}`, 'rgba(61,220,132,.75)'], [760, '規格下限 760 V', 'rgba(200,215,230,.45)']], f: x => vin(x * T) },
+    { n: 'Vout（V）', lo: 0, hi: 54, c: '#2fd4b5', f: x => (x < xo || x >= xn) ? 49 : 0 }],
+    marks: [[xo, '欠壓關機', '#ff4d5e'], [xn, '恢復', '#3ddc84']] };
+}
+// 800 V loss in the rack: DC_Loss_L gives the BBU time to get ready before the PSU output stops
+function wSys800(H, tA, prep = 5) {
+  const T = 0.016, t0 = 0.002, ta = t0 + tA / 1000, tH = t0 + H / 1000, tb = ta + prep / 1000, gap = tb > tH, dv = (tb - tH) * 10000;
+  return { k: 'lanes', tdiv: '1.6 ms/div', lanes: [
+    { n: '800 V 輸入', lo: -0.3, hi: 1.3, c: '#ffb547', f: x => x * T < t0 ? 1 : 0 },
+    { n: 'DC_Loss_L', lo: -0.3, hi: 1.3, c: '#5aa9ff', f: x => x * T < ta ? 1 : 0 },
+    { n: 'Vbus 50 V（V）', lo: 36, hi: 52, c: '#2fd4b5', lines: [[47.5, '47.5 V', AMB]], f: x => { const t = x * T; if (t < tH) return 49; if (!gap) return 48.6 + 0.4 * Math.exp(-(t - tH) / 0.0004); if (t < tb) return 49 - (t - tH) * 10000; return 49 - dv + (dv - 0.4) * (1 - Math.exp(-(t - tb) / 0.0008)); } },
+    { n: 'BBU 放電電流（A）', lo: -20, hi: 700, c: '#e59cff', f: x => { const t = x * T, st = Math.max(tH, tb); return t < st ? 0 : 600 * Math.min(1, (t - st) / 0.0005); } }],
+    marks: [[t0 / T, '800 V 中斷', '#ffb547'], [ta / T, 'DC_Loss_L ↓', '#5aa9ff'], [tb / T, 'BBU 就緒', '#e59cff'], [tH / T, 'PSU 輸出停止', '#2fd4b5']] };
+}
+const teH8 = (D, j) => (D.has('link') ? 4.4 : 6.4) + j(0.1, 'H');           // hold-up to 48 V, ms
+const teTa8 = H => Math.max(0.1, H - 5.15);                                  // DC_Loss_L asserts with ~5.15 ms of energy left
+const EFF_L = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], EFF_800 = [95.8, 97.6, 98.3, 98.6, 98.65, 98.55, 98.4, 98.2, 97.95, 97.7];
+const effAt = (D, i) => EFF_800[i] - (D.has('llc') ? 0.45 + 0.65 * Math.max(0, EFF_L[i] - 50) / 50 : 0) - (D.has('fxsense') ? 0.92 * EFF_L[i] / 100 : 0);
+const DYN8 = { v0: 49.5, dv: 0.4, i0: 300, i1: 540, ih: 700, lab: 'Iout（50% ↔ 90%，5 A/µs）', lt: '', vc: 49.3 };
+const HOT8 = { vn: 49, vl: 47.5, lim: 50, badAt: 60, ih: 700, iD: 450, iO: 600, oth: 'PSU #2–#4 各自電流' };
+
+const TE_ITEMS_800 = [
+  TI('IN-01', 'Input Voltage Range', '輸入電壓範圍', '760 / 800 / 840 V，空載、50%、100% 負載', '輸出在規格內，無保護動作', ['dc_inlet', 'precharge', 'llc_sw'], ['vin', 'vout', 'load'],
+    (D, j) => CK('9 個條件全部正常', [[`760 V · 100%：Vout ${fx(49.0 + j(0.01), 2)} V，滿載不降額`, true], [`800 V · 100%：Vout ${fx(49.0 + j(0.01, 'b'), 2)} V`, true], [`840 V · 100%：Vout ${fx(49.0 + j(0.01, 'c'), 2)} V`, true], ['空載 50.0 V / 50% 49.5 V（下垂均流）', true], ['全程無保護動作、無異音', true]])),
+  TI('IN-02', 'Max Input Current', '最大輸入電流', '760 V，100% 負載', '例：≤ 42 A', ['dc_inlet', 'dc_fuse', 'hv_cable'], ['vin', 'iin'],
+    (D, j) => { const v = (D.has('llc') ? 41.0 : 40.5) + j(0.1); return RES(`${fx(v)} A`, v <= 42, meter(v, 'A', null, 42, 30, 46), '輸入電流最大的情況是最低輸入電壓、滿載：30 kW ÷ 97.5% ÷ 760 V ≈ 40.5 A。保險絲和輸入線的額定都要以這個值加餘裕來選。'); }),
+  TI('IN-03', 'Inrush Current – Hot Insertion', '湧入電流（插入帶電 800 V）', 'DUT 已靜置到 25 °C，插入已帶電的 800 V（不含前 1 ms 的 X 電容充電）', '≤ 30 A；保險絲不可熔斷', ['precharge', 'dclink', 'dsp_pri'], ['vin', 'iin', 'link'],
+    (D, j) => { const early = D.has('pre'), off = D.has('fxhv') ? 18 : 0, pk = early ? 1580 + j(40) : 26.5 + j(0.6), v = pk + off;
+      return RES(early ? `${fx(v, 0)} A 峰值 · 保險絲熔斷` : `${fx(v)} A 峰值`, v <= 30, wDcInrush(pk, 30, { early, off }),
+        early ? '繼電器在 DC-link 還沒充電時就吸合，限流電阻被旁路，湧入電流只剩線路和電容 ESR 在限制。' : off ? '插入前電流就不在 0 A：基線偏了約 18 A。' : `27 Ω 限制住充電電流（800 V ÷ 27 Ω ≈ 30 A），DC-link 經過約 3 個時間常數（τ = 27 Ω × 1.7 mF ≈ 46 ms）充到 95% 才吸合繼電器。`); }),
+  TI('IN-04', 'Re-rush After a 3 ms Dropout', '中斷後再衝電流', '100% 負載，800 V 中斷 3 ms 後恢復', '< 150% 穩態電流（57.8 A）且 < 2 ms', ['dclink', 'precharge'], ['vin', 'iin', 'link'],
+    (D, j) => { const small = D.has('link'), off = D.has('fxhv') ? 18 : 0, pk = (small ? 61.2 : 52.5) + j(0.6), dur = small ? 1.6 : 1.1, v = pk + off;
+      return RES(`${fx(v)} A · ${fx(dur)} ms`, v < 57.8 && dur < 2, wReRush(pk, dur, 57.8, { off, vmin: small ? 705 : 735 }),
+        off ? '中斷前、中斷中的電流都比應有的高 18 A，連 800 V 為 0 的那 3 ms 都不是 0 A。' : `中斷期間 DC-link 掉到約 ${small ? 705 : 735} V，恢復時輸入要同時供負載和把電容充回去。電容越小，同樣 3 ms 掉得越多，再衝電流越大。`); }),
+  TI('IN-05', 'Input Undervoltage', '輸入欠壓關機 / 恢復', '2 V/s 從 800 V 降到 700 V 再升回，滿載', '在規格範圍內（≥ 760 V）不可關機；關機與恢復之間要有遲滯', ['dsp_pri', 'dc_inlet'], ['vin', 'vout'],
+    (D, j) => { const off = 719.6 + j(1.2), on = 740.4 + j(1.2, 'n'); return RES(`關 ${fx(off)} V · 開 ${fx(on)} V`, off < 760 && on > off + 10, wDcBrown(off, on), `低於約 720 V 持續 6 ms 就斷開輸入繼電器；要回到 740 V 以上才重新啟動。遲滯 ${fx(on - off)} V，輸入在門檻附近抖動時不會反覆開關機。`); }),
+  TI('IN-06', 'Input Overvoltage', '輸入過壓保護', '從 840 V 緩升到 920 V', '超過 900 V 持續 20 ms 關機；880 V 以下不可動作', ['dsp_pri', 'dclink'], ['vin', 'mid', 'vout'],
+    (D, j) => { const t = (D.has('bal') ? 862 : 899.5) + j(0.8); return RES(`${fx(t)} V 動作`, t >= 880 && t <= 910, wProt({ a: 840, b: 920, trip: t, lo: 880, hi: 910, sn: 'Vin', su: 'V', tdiv: '4 s/div', vn: 49, dec: 1 }),
+      D.has('bal') ? '動作點比 900 V 低很多：是上半的電容先碰到單半 470 V 保護，不是整體的 900 V 門檻。' : '動作後輸入繼電器斷開、輸出關閉；電壓回到範圍內再自動重新啟動。'); }),
+  TI('IN-07', 'DC-link Voltage Balance', 'DC-link 上下均壓', '800 V，50% 負載，熱穩定後量上下兩半', '每一半偏離 400 V ≤ 5%', ['dclink'], ['link', 'mid'],
+    (D, j) => { const d = D.has('bal') ? 11.0 + j(0.3) : 0.4 + j(0.15); const rows = [['上半電容（中點以上）', Math.abs(d), 5, '%'], ['下半電容（中點以下）', Math.abs(d), 5, '%']];
+      return RES(`上半 ${fx(400 * (1 + d / 100), 0)} V / 下半 ${fx(400 * (1 - d / 100), 0)} V`, Math.abs(d) <= 5, { k: 'bars', rows, tdiv: '|偏離 400 V| / 上限' }, '500 V 的電容兩顆串聯撐 800 V，靠並聯的均壓電阻讓兩半分到一樣的電壓。偏掉的那一半長期過壓，壽命會大幅縮短。'); }),
+  TI('IN-08', 'Standby Input Power', '待機輸入功率', '主輸出關閉（Modbus OPERATION OFF），風扇最低轉速', '例：≤ 40 W', ['sb', 'fan'], ['vin', 'iin'],
+    (D, j) => { const v = 31 + j(1); return RES(`${fx(v)} W`, v <= 40, meter(v, 'W', null, 40, 0, 50), '主輸出關閉時，偏壓電源、MCU 和風扇還在運作。'); }),
+  TI('IN-09', 'Input Reflected Ripple Current', '輸入反射漣波電流', '800 V，100% 負載，在 HV+ 量交流成分', '例：≤ 2.0 Ap-p', ['llc_sw', 'resonant', 'emi'], ['iin', 'vin'],
+    (D, j) => { const v = (D.has('llc') ? 2.9 : 0.9) + j(0.05); return RES(`${fx(v, 2)} Ap-p`, v <= 2, meter(v, 'Ap-p', null, 2, 0, 3.5, 2), '三組 LLC 錯相交錯（interleave），各組的輸入漣波會互相抵消一大部分；三組電流不平均時，抵消就變差。'); }),
+  TI('IN-10', 'Hot Insertion Sequence', '熱插入接觸順序', '插入帶電的 800 V，記錄各針腳接觸時間和開機時間', 'PE 最先、PSKILL 最後；PSKILL 接觸前不可開機', ['connector', 'dc_inlet', 'dsp_sec'], ['pskill', 'vin', 'vout'],
+    D => CK(OKF('順序正確', 'PSKILL 還沒接觸就開機'), [['PE 最先接觸（最長刀片）', true], ['HV+ / HV−、50 V / RTN 接觸，DC-link 經 27 Ω 充電', true], [D.has('pskill') ? 'PSKILL 一直讀成「已插好」：電源刀片一接觸就開始開機程序，DUT 還沒插到底' : 'PSKILL 最後接觸，再延遲約 1 s 才開機', !D.has('pskill')]])),
+
+  TI('HU-01', 'Hold-up Time', '保持時間', '800 V，100% 負載，800 V 中斷（固態開關）', '≥ 6 ms（算到 Vout 低於 48 V）', ['dclink'], ['vin', 'link', 'vout'],
+    (D, j) => { const H = teH8(D, j); return RES(`${fx(H)} ms`, H >= 6, wDcHold(H, teTa8(H)), `可用能量 = ½ C (800² − 640²)：640 V 以下 LLC 就撐不住。1.7 mF 約 196 J，30.8 kW 輸入約撐 6.4 ms。`); }),
+  TI('HU-02', 'DC_Loss_L Warning', 'DC_Loss_L 預警時間', '同 HU-01', 'DC_Loss_L 在 Vout 掉出規格前 ≥ 5 ms 拉低', ['dclink', 'dsp_pri', 'dsp_sec'], ['sig', 'link', 'vout'],
+    (D, j) => { const H = teH8(D, j), ta = teTa8(H), lead = H - ta; return RES(`提前 ${fx(lead, 2)} ms`, lead >= 5, wDcHold(H, ta), '規格：剩下的能量只夠 5 ms 時，就要拉低 DC_Loss_L。BBU 和伺服器靠這 5 ms 準備接手。'); }),
+  TI('HU-03', 'DC_Loss_L Deassert', 'DC_Loss_L 恢復時序', '800 V 恢復後，以及持續失電 300 s', '輸出恢復 ≥ 500 ms 後才放開；失電 300 s 自動放開', ['dsp_sec'], ['sig', 'vout'],
+    () => CK('時序正確', [['800 V 恢復 → Vout 建立 → 520 ms 後 DC_Loss_L 放開', true], ['持續失電 300 s：DC_Loss_L 自動放開（不讓 BBU 一直被觸發）', true], ['Modbus 可以讀到 DC_Loss_L 狀態', true]])),
+  TI('HU-04', 'Repetitive Short Dropouts', '反覆短中斷', '100% 負載，800 V 中斷 3 ms × 10 次，每秒一次', 'Vout 不掉出規格、不關機', ['dclink', 'precharge'], ['vin', 'link', 'vout'],
+    D => CK('10 次全部撐過', [[`DC-link 最低約 ${D.has('link') ? 705 : 735} V，高於 640 V`, true], ['Vout 維持 49 V，DC_Loss_L 沒有拉低', true], ['10 次後無保護動作', true]])),
+  TI('HU-05', 'Soft-start Reset', '中斷後軟啟動重置', '800 V 中斷 10 ms（超過保持時間）後恢復', '重新軟啟動：上升 < 200 ms、過衝 ≤ 1 V、單調', ['dsp_pri', 'dsp_sec'], ['vin', 'vout'],
+    () => CK('正常重新啟動', [['輸入中斷 > 2 ms：軟啟動重置', true], ['恢復後 DC-link 經 27 Ω 重新充電，再軟啟動', true], ['上升 46 ms、單調、過衝 0.3 V', true]])),
+
+  TI('EFF-01', 'Efficiency Curve', '效率曲線', '800 V，10–100% 每 10% 一點，風扇開著、25 °C，在連接器量', '峰值 ≥ 98.5%；100% 負載 ≥ 97.5%', ['llc_sw', 'resonant', 'xfmr', 'sr', 'oring'], ['vin', 'iin', 'vout', 'fxshunt'],
+    (D, j) => { const ys = EFF_L.map((_, i) => effAt(D, i) + j(0.03, 'e' + i)), ref = [[10, 95.0], [20, 97.0], [50, 98.5], [100, 97.5]];
+      const pk = Math.max(...ys), pass = pk >= 98.5 && ys[9] >= 97.5;
+      return RES(`峰值 ${fx(pk, 2)}% · 100%：${fx(ys[9], 2)}%`, pass, { k: 'curve', xs: EFF_L, ys, ref, refStep: true, refName: '要求', xr: [0, 100], yr: [94, 99.2], xl: '負載 %', yl: '效率 %', fail: i => { const r = ref.find(p => p[0] === EFF_L[i]); return r && ys[i] < r[1]; } }); }),
+  TI('EFF-02', 'Efficiency Measurement Setup', '效率量測方法', '檢查輸入、輸出的量測點和取樣方式', '輸入在連接器 HV+ / HV−；輸出在 Kelvin + 參考分流器；同時取樣', ['connector'], ['vout', 'fxshunt', 'vin'],
+    D => CK(OKF('量測方法正確', '輸出電壓量錯位置'), [['輸入：功率分析儀接在 HV 介面盒、連接器端', true], [D.has('fxsense') ? '輸出電壓量在負載接線柱：包含約 0.45 V 的治具壓降' : '輸出電壓量在 Kelvin 端子（連接器端）', !D.has('fxsense')], ['輸入輸出同時取樣、同一個積分時間', true]])),
+  TI('EFF-03', 'Efficiency vs Input Voltage', '效率與輸入電壓', '50% 負載，760 / 800 / 840 V', '例：每個電壓 ≥ 98.3%', ['llc_sw', 'resonant'], ['vin', 'iin', 'fxshunt'],
+    (D, j) => { const b = 98.65 - (D.has('llc') ? 0.45 : 0), v = [b - 0.12 + j(0.03, 'a'), b + j(0.03, 'b'), b - 0.06 + j(0.03, 'c')];
+      return CK(OKF(`最低 ${fx(Math.min(...v), 2)}%`, `最低 ${fx(Math.min(...v), 2)}%（< 98.3%）`), [[`760 V：${fx(v[0], 2)}%`, v[0] >= 98.3], [`800 V：${fx(v[1], 2)}%`, v[1] >= 98.3], [`840 V：${fx(v[2], 2)}%`, v[2] >= 98.3]]); }),
+  TI('EFF-04', 'Fan Power Included', '風扇功率計入', '風扇由 PSU 自己供電，效率包含風扇', '量測報告註明條件', ['fan'], ['fan', 'fxshunt'],
+    () => CK('條件正確', [['風扇由內部偏壓供電，損耗算在 PSU 裡', true], ['25 °C、滿載 30 分鐘熱穩定後讀值', true]])),
+
+  TI('OUT-01', 'Output Voltage Set Point', '輸出設定點', '800 V，100% 負載', '49.00 V ± 0.1 V（Kelvin 端子）', ['dsp_sec', 'oring'], ['vout', 'load'],
+    (D, j) => { const v = (D.has('fxsense') ? 48.55 : 48.99) + j(0.01); return RES(`${fx(v, 2)} V`, Math.abs(v - 49) <= 0.1, meter(v, 'V', 48.9, 49.1, 48.3, 49.4, 2), D.has('fxsense') ? '' : '空載 50 V、滿載 49 V：下垂是故意的，讓並聯的 PSU 自然分電流。'); }),
+  TI('OUT-02', 'Droop (Load Regulation)', '下垂特性', '0–100% 負載，每 10% 一點', '0→100% 下垂 1.0 V ± 0.1 V（線性）', ['dsp_sec', 'oring', 'connector'], ['vout', 'load'],
+    (D, j) => { const xs = EFF_L.concat([]).map((_, i) => i * 10 + 10); xs.unshift(0); const k = D.has('fxsense') ? 0.45 : 0;
+      const ys = xs.map((x, i) => 50 - x / 100 - k * x / 100 + j(0.008, 'v' + i)), ref = [[0, 50], [100, 49]], dr = ys[0] - ys[10];
+      return RES(`下垂 ${fx(dr, 2)} V`, Math.abs(dr - 1) <= 0.1, { k: 'curve', xs, ys, ref, refName: '50 → 49 V', xr: [0, 100], yr: [48.2, 50.3], xl: '負載 %', yl: 'Vout V', fail: i => Math.abs(ys[i] - (50 - xs[i] / 100)) > 0.1 }); }),
+  TI('OUT-03', 'Line Regulation', '線性調整率', '100% 負載，760 / 800 / 840 V', 'Vout 變化 ≤ 0.05 V', ['dsp_sec'], ['vout', 'vin'],
+    (D, j) => CK('符合', [[`760 V：${fx(49.0 + j(0.01, 'a'), 2)} V`, true], [`800 V：${fx(49.0 + j(0.01, 'b'), 2)} V`, true], [`840 V：${fx(49.0 + j(0.01, 'c'), 2)} V`, true]])),
+  { ...TI('OUT-04', 'Ripple & Noise', '漣波與雜訊', '5 Hz–100 MHz（100 MHz 頻寬限制），量測點並 0.1 µF，100% 負載', '≤ 500 mVp-p', ['outcap', 'sr'], ['ripple'],
+    (D, j, c) => teRipple(D, j, c)), sc: 'ripple' },
+  TI('OUT-05', 'Dynamic Load Response', '動態響應', '50% ↔ 90% 階躍，5 A/µs；有、無 60 mF 各做一次', '偏移 ≤ 1.5 V，3 ms 內回穩', ['outcap', 'dsp_sec'], ['vout', 'load', 'capbank'],
+    (D, j) => { const us = (D.has('esr') ? 1.85 : 0.82) + j(0.03), rec = (D.has('esr') ? 2.2 : 1.1) + j(0.05, 'r'); return RES(`偏移 ${fx(us, 2)} V · 回穩 ${fx(rec, 1)} ms`, us <= 1.5 && rec <= 3, wDyn(us, rec, 1.5, DYN8), '圖上是沒有外部電容的情況（最難）；接 60 mF 時偏移會小很多，但要確認迴路仍然穩定、不振盪。'); }),
+  TI('OUT-06', 'Pulse Load', '脈衝負載', '140% 持續 50 ms、160% 持續 400 µs，每秒一次', '不觸發 OCP、輸出不掉到觸發 BBU、輸入電流不被箝制', ['dsp_sec', 'shunt'], ['load', 'vout', 'fxshunt'],
+    D => CK(OKF('脈衝負載全部撐過', '160% 脈衝觸發保護'), [['140% · 50 ms：Vout 最低 48.3 V，沒有保護動作', !D.has('shunt')], [D.has('shunt') ? '160% · 400 µs：電流讀值偏高 9%（看成 174%），快速限流動作、輸出掉到 46 V' : '160% · 400 µs：Vout 最低 47.9 V，BBU 沒有被觸發', !D.has('shunt')], ['輸入電流沒有被箝制（AI 負載的瞬間尖峰要由 PSU 自己供應）', true]])),
+  TI('OUT-07', 'Turn-on', '開機波形', '插入後由 PSKILL / SYNC_START 開機，空載、無外部電容', '上升 < 200 ms；過衝 ≤ 1 V；單調', ['dsp_sec'], ['vout', 'sig'],
+    (D, j) => { const tr = 46 + j(2), osV = 0.3 + j(0.05, 'o'); return RES(`上升 ${fx(tr, 0)} ms · 過衝 ${fx(osV, 2)} V`, tr < 200 && osV <= 1, wTurnOn({ ctrl: 'SYNC_START', T: 0.3, tc: 0.03, ts: 0.04, tr: tr / 1000, os: osV * 3.55, tp: 0.04 + tr / 1000 + 0.02, tdiv: '30 ms/div', vn: 50, vl: 48, okn: 'DC_OK' })); }),
+  TI('OUT-08', 'Capacitive Load Start-up', '容性負載啟動', '匯流排接 60 mF', '正常啟動、不觸發 OCP（10 s 內沒建立才當 OCP）', ['oring', 'dsp_sec'], ['capbank', 'vout'],
+    () => CK('正常啟動', [['60 mF：以 120% 定電流充電，Vout 單調上升', true], ['沒有觸發 OCP、沒有重試', true]])),
+  TI('OUT-09', 'SYNC_START', '同步開機', '6 台並聯，SYNC_START 串接', '一起開機；槽位 1 不在時其他台 10 s 內自己開機', ['dsp_sec', 'connector'], ['sig', 'vout'],
+    () => CK('時序正確', [['槽位 1 用隨機計時器拉低 SYNC_START，6 台同時啟動', true], ['SYNC_START 卡低 > 3 s：各台自行開機', true], ['拔掉槽位 1：其他台 10 s 內開機', true]])),
+  TI('OUT-10', 'Turn-off Waveform', '關機波形', 'Modbus OPERATION OFF 和 800 V 移除', '單調下降、無反向電壓', ['dsp_sec', 'oring'], ['vout', 'sig'],
+    () => RES('單調下降，無反向電壓', true, wTurnOff(49, 'OPERATION', 'DC_OK'), 'ORing MOSFET 關斷後，Vout 沿著負載和輸出電容放電；不能出現反向電壓或反彈。')),
+  TI('OUT-11', 'Current Sharing', '均流', '4 台並聯，總負載 75%', '負載 > 50% 時各台偏差 ≤ ± 2%', ['dsp_sec', 'shunt'], ['load', 'psu2'],
+    (D, j) => { const e1 = D.has('shunt') ? -6.6 : 0.6 + j(0.2); const rows = [['PSU #1（DUT）', Math.abs(e1), 2, '%'], ['PSU #2', Math.abs(-0.4 + j(0.2, 'b')), 2, '%'], ['PSU #3', Math.abs(0.3 + j(0.2, 'c')), 2, '%'], ['PSU #4', Math.abs(-0.5 - e1 / 3 + j(0.15, 'd')), 2, '%']];
+      return RES(`DUT 偏差 ${fx(e1)}%`, rows.every(r => r[1] <= 2), { k: 'bars', rows, tdiv: '|偏差| / 上限' }, '這台同時有下垂和 ISHARE 均流匯流排：均流線斷了也還能靠下垂分電流（偏差較大）。'); }),
+  TI('OUT-12', 'Hot Plug-in to Live 50 V Bus', '熱插入帶電匯流排', 'DUT 插入已由其他 PSU 供電的 50 V 匯流排', '匯流排擾動 ≤ 1.5 V、湧入電流受限（例 ≤ 50 A）、無打火', ['oring', 'connector'], ['bus', 'oring', 'psu2'],
+    (D, j) => { const pk = D.has('oring') ? 520 + j(15) : 18 + j(1), dip = D.has('oring') ? 2.6 : 0.3; return RES(`湧入 ${fx(pk, 0)} A · 匯流排跌 ${fx(dip)} V`, pk <= 50 && dip <= 1.5, wHotplug(pk, dip, false, HOT8)); }),
+  TI('OUT-13', 'Hot Removal (PSKILL)', '熱拔除', '滿載中拔出 DUT', 'PSKILL 先斷、DUT 在電源刀片分開前停機；無電弧；匯流排不掉出規格', ['connector', 'oring', 'dsp_sec'], ['pskill', 'bus', 'psu2'],
+    D => { const ok = !D.has('pskill'); return RES(ok ? 'PSKILL 先斷 · 50 µs 內停機' : '刀片帶電分開 · 直流電弧', ok, wPskill(ok), ok ? 'PSKILL 比電源刀片短約 4 ms 的拔出距離，PSU 有足夠時間停止輸出、斷開輸入繼電器。' : '直流電流沒有過零點，電弧不會自己熄滅；800 V 的電弧會燒蝕刀片和插座。'); }),
+  TI('OUT-14', 'Reverse Current Blocking, ORing', '防逆流', 'DUT 關機，匯流排由其他 PSU 維持', '逆向電流例 ≤ 1 A', ['oring'], ['oring', 'ext'],
+    (D, j) => { const v = D.has('oring') ? 85 + j(2) : 0.05; return RES(`${fx(v, 2)} A 逆流`, v <= 1, meter(v, 'A', null, 1, 0, 100, 2)); }),
+  TI('OUT-15', 'Set-point Adjust via Modbus', '輸出電壓調整', '用 Modbus 把設定點調 −1 V、+1 V', '±1 V 範圍內正確；下垂斜率不變', ['dsp_sec'], ['sig', 'vout'],
+    () => CK('調整正確', [['設定 −1 V：滿載 48.00 V', true], ['設定 +1 V：滿載 50.00 V', true], ['超出 ±1 V 的命令被拒絕', true]])),
+
+  TI('PRT-01', 'Over-current Protection, OCP', '過電流', '負載從 100% 緩升到 130%', '持續 > 115% 10 s 或 > 120% 100 ms 關機；不可在 115% 以下動作', ['shunt', 'dsp_sec'], ['load', 'fxshunt'],
+    (D, j) => { const t = (D.has('shunt') ? 648 : 705) + j(2); return RES(`${fx(t, 0)} A 動作（${fx(t / 6, 0)}%）`, t >= 690 && t <= 720, wProt({ a: 600, b: 780, trip: t, lo: 690, hi: 720, sn: 'Iout', su: 'A', tdiv: '3 s/div', vn: 49, dec: 0 }),
+      '動作後 5 s 重試一次（如果 50 V 匯流排還有電）；再過電流就鎖死。OCP 不會拉低 DC_Loss_L。'); }),
+  TI('PRT-02', 'Short-circuit Protection, SCP', '輸出短路', '空載與滿載下短路 50 V', 'Vout < 10 V 立即關機；5 s 後重試一次，仍短路就鎖死；不損壞', ['oring', 'sr', 'dsp_sec'], ['short', 'vout'],
+    () => CK('符合', [['短路瞬間 ORing 關斷，PSU 電流峰值受限', true], ['5 s 後重試一次：仍短路 → 鎖死', true], ['短路移除、Reset_Latch_Fault 後正常', true], ['輸入保險絲沒有熔斷', true]])),
+  TI('PRT-03', 'Output Overvoltage Protection, OVP', '輸出過壓', '用 Modbus 調高回授，讓 Vout 緩升', '52.5 V 以內、200 ms 內關機；快速 OVP 不超過 54 V', ['dsp_sec', 'sr'], ['vout', 'sig'],
+    (D, j) => { const t = 52.35 + j(0.05); return RES(`${fx(t, 2)} V 動作`, t <= 52.5, wProt({ a: 49, b: 55, trip: t, lo: 51.5, hi: 52.5, sn: 'Vout', su: 'V', tdiv: '200 ms/div', vn: 49, dec: 2 })); }),
+  TI('PRT-04', 'Retry & Latch Logic', '重試與鎖死邏輯', '反覆過電流、50 V 匯流排有電 / 沒電', '有電時重試一次，沒電直接鎖死；計數 30 分鐘後清除', ['dsp_sec'], ['sig', 'load'],
+    () => CK('符合', [['匯流排有電：OCP 後 5 s 重試一次，再過電流 → 鎖死', true], ['匯流排沒電：直接鎖死', true], ['重試計數在 30 分鐘後清除', true], ['OCP / SCP 都不會拉低 DC_Loss_L', true]])),
+  TI('PRT-05', 'Over-temperature Protection, OTP', '過溫', '溫箱升溫或擋住進風', 'OTP 動作、有遲滯、回報故障', ['dsp_sec', 'fan'], ['tcSw', 'tcX'],
+    () => CK('符合', [['感測點超過門檻：先降額、再關機', true], ['溫度回落遲滯以下才恢復', true], ['狀態暫存器記錄 OTP，琥珀燈亮', true]])),
+  TI('PRT-06', 'Fan Failure', '風扇故障', '鎖住一顆風扇，或轉速降低', '由軟體和 LED 回報；除非過溫，不可關機', ['fan', 'dsp_sec'], ['fan', 'sig'],
+    D => CK(OKF('回報正確', '轉速異常沒有回報'), [['鎖住一顆風扇：Modbus 回報、琥珀燈亮，輸出維持', true], [D.has('fan') ? '轉速少 25%：沒有任何告警（偵測門檻設太寬）' : '轉速降低 25%：回報「風扇轉速異常」', !D.has('fan')]])),
+  TI('PRT-07', 'Back-feed Protection', '倒灌保護', 'DUT 沒有 800 V 輸入、50 V 匯流排有電', '匯流排電流不可倒灌進 DUT', ['oring'], ['ext', 'oring'],
+    D => CK(OKF('沒有倒灌', '倒灌'), [[D.has('oring') ? 'ORing 沒有關斷：約 85 A 從匯流排倒灌回 DUT' : 'ORing 關斷，倒灌電流 < 0.1 A', !D.has('oring')], ['DUT 的 DC_Loss_L 正確拉低', true]])),
+  TI('PRT-08', 'Latch-fault Clear', '鎖死清除方式', '讓 DUT 鎖死後，逐一試各種清除方法', 'DC 重新上電、重新插拔、Modbus、Reset_Latch_Fault 都能清除', ['dsp_sec', 'connector'], ['sig'],
+    () => CK('全部可以清除', [['800 V 斷電再上電', true], ['重新插拔 DUT', true], ['Modbus 清除命令', true], ['Reset_Latch_Fault 腳位', true]])),
+  TI('PRT-09', 'Busbar Clip Temperature', '銅排夾溫度保護', '加熱 50 V 輸出刀片 / 銅排夾', '超過門檻先告警、再關機', ['connector', 'dsp_sec'], ['tcOr', 'sig'],
+    () => CK('符合', [['+50 V / RTN 刀片各有熱敏電阻', true], ['95 °C：告警位元', true], ['105 °C：關機並回報', true]])),
+  TI('PRT-10', 'Fuse Coordination', '保險絲協調', '比較湧入和輸出短路時的輸入 I²t 與保險絲熔斷 I²t', '湧入和輸出短路都不可讓輸入保險絲熔斷', ['dc_fuse', 'precharge'], ['iin'],
+    (D, j) => { const a = D.has('pre') ? 2300 + j(60) : 16 + j(1), b = 140 + j(5, 'b'); const rows = [['插入湧入 I²t', a, 1500, 'A²s'], ['輸出短路時輸入 I²t', b, 1500, 'A²s']];
+      return RES(D.has('pre') ? '湧入 I²t 超過保險絲熔斷值' : '都遠低於保險絲熔斷 I²t', rows.every(r => r[1] <= r[2]), { k: 'bars', rows, tdiv: 'I²t / 熔斷前 I²t（例 1500 A²s）' }, '保險絲是給真正的故障用的。湧入或輸出短路讓保險絲熔斷，代表限流設計或時序有問題。'); }),
+
+  TI('THM-01', 'Component Temperature Rise', '零件溫升', '35 °C、760 V、100% 負載，熱穩定後讀值', '各零件 ≤ 額定 × 降額規則', ['llc_sw', 'dclink', 'xfmr', 'sr', 'oring', 'resonant'], ['tcSw', 'tcLink', 'tcX', 'tcSr', 'tcOr'],
+    (D, j) => { const f = D.has('fan') ? 16 : 0, l = D.has('llc') ? 18 : 0;
+      const rows = [['SiC 開關（外殼）', 104 + f + j(1, 'a'), 125, '°C'], ['DC-link 電容', 78 + f + j(1, 'b'), 95, '°C'], ['諧振電感', 96 + f + l + j(1, 'c'), 120, '°C'], ['主變壓器', 102 + f + l + j(1, 'd'), 120, '°C'], ['SR MOSFET', 100 + f + j(1, 'e'), 115, '°C'], ['ORing / 輸出銅排', 88 + f + j(1, 'f'), 105, '°C']];
+      const bad = rows.filter(r => r[1] > r[2]);
+      return RES(bad.length ? `${bad.length} 個零件超溫` : `最小餘裕 ${fx(Math.min(...rows.map(r => r[2] - r[1])), 0)} °C`, !bad.length, { k: 'bars', rows, tdiv: '溫度 / 降額上限' }, '30 kW 的 2.5% 損耗就是約 770 W，全部要靠兩顆風扇帶走。'); }),
+  TI('THM-02', 'Exhaust Air ΔT', '進出風溫差', '≤ 35 °C，30–85% 負載', '例：12.2 °C ≤ ΔT ≤ 25 °C', ['fan'], ['fan', 'tcOr'],
+    (D, j) => { const v = (D.has('fan') ? 27.0 : 18.5) + j(0.3); return RES(`ΔT ${fx(v)} °C`, v >= 12.2 && v <= 25, meter(v, '°C', 12.2, 25, 5, 32), '溫差太小代表風扇轉太快、浪費功率和噪音；太大代表風量不夠、零件會過熱。'); }),
+  TI('THM-03', 'Fan Speed Control', '風扇轉速控制', '溫度與負載掃描', '轉速曲線符合設計（例 ± 10%）', ['fan', 'dsp_sec'], ['fan', 'sig'],
+    (D, j) => { const xs = [20, 25, 30, 35, 40, 45], ref = xs.map(t => [t, 12000 + (t - 20) * 520]); const k = D.has('fan') ? 0.75 : 1;
+      const ys = ref.map(([, y], i) => y * k + j(150, 'f' + i)); const fail = i => Math.abs(ys[i] / ref[i][1] - 1) > 0.1;
+      return RES(D.has('fan') ? '轉速比設計值低約 25%' : '轉速符合設計', !xs.some((_, i) => fail(i)), { k: 'curve', xs, ys, ref, refName: '設計值', xr: [15, 50], yr: [7000, 28000], xl: '進風溫度 °C', yl: '轉速 rpm', fail }); }),
+  TI('THM-04', 'Accessible Surface Temperature', '可觸及表面溫度', '45 °C 進風、滿載', '≤ 75 °C', ['housing', 'fan'], ['chassis'],
+    (D, j) => { const v = (D.has('fan') ? 61 : 52) + j(0.5); return RES(`${fx(v)} °C（把手 / 前面板）`, v <= 75, meter(v, '°C', null, 75, 30, 85)); }),
+  TI('THM-05', 'Acoustic Noise', '噪音', '風扇全速，1 m', '≤ 85 dBA', ['fan'], ['fan'],
+    (D, j) => { const v = (D.has('fan') ? 87.2 : 82.6) + j(0.3); return RES(`${fx(v)} dBA`, v <= 85, meter(v, 'dBA', null, 85, 70, 92)); }),
+  TI('THM-06', 'Burn-in', '燒機', '95% 負載、50 °C、額定輸入、並聯均流（模擬加速）', '無故障、前後參數無漂移', ['dclink', 'outcap', 'fan'], ['tcLink', 'vout'],
+    () => CK('燒機通過', [['72 h 無故障、無重啟', true], ['燒機前後 Vout、效率、漣波漂移 < 0.1%', true]])),
+  TI('THM-07', 'Temperature Sensor Accuracy', '溫度感測精度', '溫箱多個溫度點，比對熱電偶', '± 2 °C', ['dsp_sec'], ['tcSw', 'sig'],
+    (D, j) => { const rows = [['進風溫度', Math.abs(0.6 + j(0.2, 'a')), 2, '°C'], ['一次側散熱片', Math.abs(1.1 + j(0.2, 'b')), 2, '°C'], ['二次側散熱片', Math.abs(0.8 + j(0.2, 'c')), 2, '°C'], ['銅排夾 +50 V', Math.abs(0.9 + j(0.2, 'd')), 2, '°C']];
+      return RES('全部在 ± 2 °C 內', rows.every(r => r[1] <= r[2]), { k: 'bars', rows, tdiv: '|誤差| / 上限' }); }),
+  TI('THM-08', 'Cold Start', '低溫啟動', '−5 °C 冷浸 4 h 後插入、滿載', '正常開機', ['precharge', 'dclink', 'dsp_pri'], ['vin', 'vout'],
+    () => CK('正常開機', [['−5 °C 冷浸 4 h', true], ['DC-link 電容 ESR 變大，仍在 200 ms 內建立', true]])),
+  TI('THM-09', 'Insertion Cycling', '插拔循環', '插入帶電的 800 V 再拔出，1,000 次', '無故障、湧入無劣化、刀片無燒蝕', ['precharge', 'connector', 'dc_fuse'], ['iin', 'vin'],
+    D => CK(OKF('1,000 次無故障', '第 1 次就熔斷保險絲'), [[D.has('pre') ? '第 1 次插入就熔斷雙極保險絲（湧入約 1,600 A）' : '1,000 次無故障，湧入電流穩定在約 27 A', !D.has('pre')], ['刀片和插座沒有燒蝕痕跡', !D.has('pre')]])),
+
+  TI('COM-01', 'Modbus Register Compliance', 'Modbus 暫存器相容性', '規格列出的每個暫存器逐一讀 / 寫', '回應正確；不支援的位址回例外碼', ['dsp_sec'], ['sig'],
+    () => CK('相容', [['所有暫存器讀寫：回應正確', true], ['不支援的位址：例外碼 02', true], ['115.2 kbit/s 下連續讀取無錯誤', true]])),
+  TI('COM-02', 'Telemetry Accuracy', '讀值精度', '50% 負載，讀值和功率分析儀比對', 'Vin ± 1%、Iin ± 1%、Pin ± 3%、Vout ± 0.5%、Iout ± 1%、Pout ± 2%', ['dsp_sec', 'shunt', 'dsp_pri'], ['sig', 'fxshunt', 'vin'],
+    (D, j) => { const s = D.has('shunt') ? 9 : 0; const rows = [['Vin', Math.abs(0.3 + j(0.1, 'a')), 1, '%'], ['Iin', Math.abs(0.5 + j(0.1, 'b')), 1, '%'], ['Pin', Math.abs(1.2 + j(0.2, 'c')), 3, '%'], ['Vout', Math.abs(0.15 + j(0.05, 'd')), 0.5, '%'], ['Iout', Math.abs(0.5 + s + j(0.1, 'e')), 1, '%'], ['Pout', Math.abs(0.8 + s + j(0.2, 'f')), 2, '%']];
+      return RES(s ? 'Iout / Pout 偏高約 9%' : '全部在誤差內', rows.every(r => r[1] <= r[2]), { k: 'bars', rows, tdiv: '|誤差| / 上限（50% 負載）' }); }),
+  TI('COM-03', 'Low-load Telemetry', '低負載讀值精度', '5% 與 15% 負載', 'Pin ± 7%（< 10%）、Iout ± 10%（10–20%）、Pout ± 5%（< 10%）', ['dsp_sec', 'shunt'], ['sig', 'fxshunt'],
+    (D, j) => { const s = D.has('shunt') ? 9 : 0; const rows = [['Pin · 5%', Math.abs(3.1 + j(0.3, 'a')), 7, '%'], ['Iout · 15%', Math.abs(3.8 + s + j(0.3, 'b')), 10, '%'], ['Pout · 5%', Math.abs(2.4 + s * 0.6 + j(0.3, 'c')), 5, '%']];
+      return RES(s ? 'Iout 讀值偏高' : '全部在誤差內', rows.every(r => r[1] <= r[2]), { k: 'bars', rows, tdiv: '|誤差| / 上限' }, '低負載時分流電阻上的壓降很小，偏移誤差占的比例變大，所以規格放寬。'); }),
+  TI('COM-04', 'Address Pins A0–A3', '位址腳', 'DIP 開關設定 12 個槽位', '每個位址正確回應、不衝突', ['dsp_sec', 'connector'], ['sig'],
+    () => CK('12 個位址都正確', [['槽位 1 = 0000 … 槽位 12 = 1011', true], ['沒有兩個位址回應同一個命令', true]])),
+  TI('COM-05', 'Alert Signal', 'Alert 訊號', '觸發告警（過溫告警、風扇鎖住）', 'Alert 拉低，讀狀態後清除', ['dsp_sec'], ['sig'],
+    () => CK('符合', [['告警時 Alert 拉低', true], ['讀狀態暫存器、清除後 Alert 放開', true]])),
+  TI('COM-06', 'Black Box', '黑盒子紀錄', '連續觸發 5 個故障', '保留最近 4 筆事件（時間、電壓、電流、溫度）', ['dsp_sec'], ['sig'],
+    () => CK('符合', [['保留最近 4 筆，最舊的被覆蓋', true], ['斷電後紀錄仍在', true]])),
+  TI('COM-07', 'Firmware Update', '韌體更新', '滿載中透過 Modbus 更新 Primary 和二次側', '傳送、安裝、驗證期間維持穩壓；輸出中斷 < 5 s', ['dsp_pri', 'dsp_sec', 'isolator'], ['sig', 'vout'],
+    () => CK('符合', [['傳送與驗證期間輸出不中斷', true], ['切換到新韌體時輸出中斷 1.8 s（< 5 s）', true], ['琥珀燈 4 Hz 閃爍表示 bootloading', true]])),
+  TI('COM-08', 'Power Loss During Update', '更新中斷電', '傳送中、安裝中各斷電一次', '恢復後回到可用的韌體分區', ['dsp_pri', 'dsp_sec'], ['sig'],
+    () => CK('符合', [['傳送中斷電：舊韌體正常運作', true], ['安裝中斷電：從備份分區開機', true]])),
+  TI('COM-09', 'Corrupted Image', '損壞的映像檔', '送 CRC 錯誤和簽章錯誤的映像檔', '拒絕安裝、回報錯誤', ['dsp_pri', 'dsp_sec'], ['sig'],
+    () => CK('符合', [['CRC 錯誤：拒絕', true], ['簽章 / 型號不符：拒絕', true]])),
+  TI('COM-10', 'Front-panel LEDs', '前面板 LED', '依序製造各種狀態', '藍 4 Hz = 等同步；藍恆亮 = 50 V 輸出；琥珀 4 Hz = 更新中；琥珀恆亮 = 故障 / 告警', ['dsp_sec', 'housing'], ['sig'],
+    D => CK(OKF('LED 全部正確', '風扇異常時琥珀燈沒亮'), [['等待 SYNC_START：藍燈 4 Hz 閃爍', true], ['50 V 輸出中：藍燈恆亮', true], ['韌體更新：琥珀燈 4 Hz 閃爍', true], [D.has('fan') ? '風扇轉速低 25%：琥珀燈沒亮' : '故障 / 告警：琥珀燈恆亮', !D.has('fan')]])),
+  TI('COM-11', 'DC_Loss_L via Modbus', 'DC_Loss_L 遠端控制', '用 Modbus 強制拉低 / 放開 DC_Loss_L', '訊號正確跟著命令', ['dsp_sec'], ['sig'],
+    () => CK('符合', [['命令拉低：DC_Loss_L 拉低（給系統做 BBU 測試）', true], ['命令放開：恢復正常', true]])),
+
+  { ...TI('SAF-01', 'Hi-pot: Input – Secondary', '耐壓：800 V 輸入–二次側', '加強絕緣，例 7600 Vdc（5400 Vac 超出測試器 AC 範圍），60 s；HV+ / HV− 短接、50 V / RTN / 訊號短接', '不崩潰、不跳脫', ['xfmr', 'isolator', 'sb', 'pcb'], ['hipotP', 'hipotS'],
+    (D, j, c) => teHipot('P-S', D, j, c), '電壓是示意值：實際依 IEC 62368-1 用 840 V 工作電壓查表。DC 耐壓只在上升時對電容充電，持續階段只剩 µA 級的漏電流；測完 DUT 的電容帶著高壓，一定要等放電完成。'), hp: 'P-S' },
+  { ...TI('SAF-02', 'Hi-pot: Input – Chassis', '耐壓：800 V 輸入–外殼', '基本絕緣，例 3800 Vdc，60 s；HV+ / HV− 短接', '不崩潰、不跳脫', ['emi', 'housing'], ['hipotP', 'chassis'],
+    (D, j, c) => teHipot('P-PE', D, j, c), '800 V 輸入的 Y 電容比較大，AC 耐壓的容性電流約 37 mA，任何合理的跳脫上限都會跳。用 DC 耐壓就沒有這個問題。'), hp: 'P-PE' },
+  TI('SAF-03', 'Insulation Resistance', '絕緣電阻', '1000 Vdc，耐壓前後各量一次', '例：≥ 100 MΩ', ['xfmr', 'pcb'], ['hipotP', 'hipotS'],
+    D => CK(OKF('> 1 GΩ', '輸入–二次側 4.2 MΩ'), [[`800 V 輸入–二次側：${D.has('xfmr') ? '4.2 MΩ' : '> 1 GΩ'}`, !D.has('xfmr')], ['800 V 輸入–外殼：> 1 GΩ', true], ['二次側–外殼：> 100 MΩ', true]])),
+  TI('SAF-04', 'Ground Continuity', '接地連續性', '例：40 A、120 s，四線制；PE 刀片量到前面板與上蓋的裸金屬點', '例：≤ 0.1 Ω', ['housing', 'dc_inlet'], ['pe', 'chassis'],
+    (D, j) => { const v = 0.028 + j(0.004); return RES(`${fx(v, 3)} Ω（前面板、上蓋都量）`, v <= 0.1, meter(v, 'Ω', null, 0.1, 0, 0.15, 3), '這台沒有可拆的電源線，從連接器的 PE 刀片量起。PE 刀片最長，插入時最先接觸、拔出時最後分開。'); }),
+  TI('SAF-05', 'Protective Conductor Current', '保護導體電流', '840 V 輸入、滿載', '例：≤ 3.5 mA', ['emi'], ['chassis', 'vin'],
+    (D, j) => { const v = (D.has('ycap') ? 0.08 : 1.1) + j(0.03); return RES(`${fx(v, 2)} mA`, v <= 3.5, meter(v, 'mA', null, 3.5, 0, 5, 2), D.has('ycap') ? '保護導體電流比平常低很多：Y 電容的電流路徑不見了，值得懷疑。' : '直流輸入沒有 50 / 60 Hz 的容性電流，主要是開關頻率的共模電流經 Y 電容流到 PE。'); }),
+  TI('SAF-06', 'Abnormal / Single-fault Test', '異常 / 單一故障', '依 DFMEA 選定元件短路 / 開路、風扇堵轉、過載', '不起火、不冒煙，絕緣仍符合', ['llc_sw', 'fan', 'dc_fuse'], ['vin', 'fan'],
+    () => CK('符合', [['SiC 開關短路：保險絲熔斷，無起火', true], ['風扇堵轉：OTP 關機', true], ['DC-link 一半短路：保險絲熔斷，另一半沒有過壓爆裂', true]])),
+  TI('SAF-07', 'Safety Temperature Rise', '安規溫升', '依標準條件', '可觸及表面與絕緣材料溫度 ≤ 限值', ['housing', 'xfmr'], ['chassis', 'tcX'],
+    () => CK('符合', [['把手與外殼：≤ 限值', true], ['變壓器絕緣系統：在限值內', true]])),
+  TI('SAF-08', 'Creepage & Clearance', '爬電距離與電氣間隙', '檢查 PCB、變壓器、連接器的 800 V 部分', '以 840 V 工作電壓查表，加強絕緣', ['pcb', 'xfmr', 'dc_inlet'], ['pe'],
+    () => CK('符合', [['800 V 與 50 V 之間的隔離開槽：加強絕緣距離足夠', true], ['連接器 HV+ 與 HV− 刀片內縮在護套裡，手指碰不到', true], ['PCB 上 HV+ / HV− 走線間距以 840 V 評估', true]])),
+  TI('SAF-09', 'Marking & Instructions', '標示與說明', '銘牌、高壓與儲能警告', '符合標準', ['housing'], ['chassis'],
+    () => CK('符合', [['銘牌：800 Vdc 輸入、30 kW、50 V / 600 A', true], ['高壓警告：拔出後內部電容仍可能帶電', true]])),
+  { ...TI('SAF-10', 'Hi-pot: Secondary – Chassis', '耐壓：二次側–外殼', '功能絕緣，500 Vac 或 707 Vdc，60 s；50 V / RTN / 訊號短接', '不崩潰、不跳脫', ['connector', 'outcap', 'housing'], ['hipotS', 'chassis'],
+    (D, j, c) => teHipot('S-PE', D, j, c), '50 V 回路不接大地（規格：RTN 不接地、ORing 外面不放 50 V 到外殼的 Y 電容），所以二次側到外殼之間要量。'), hp: 'S-PE' },
+  { ...TI('SAF-11', 'Production Hi-pot (1 s)', '產線耐壓（1 秒）', '800 V 輸入–外殼，例 4560 Vdc（型式值 × 1.2），1 s', '不崩潰、不跳脫', ['emi', 'housing'], ['hipotP', 'chassis'],
+    (D, j, c) => teHipot('PROD', D, j, c), '產線每一台都要打，所以時間縮短成 1 s、電壓提高 20%。這台一樣要用 DC。'), hp: 'PROD' },
+  TI('SAF-12', 'Residual Voltage After Removal', '拔出後殘留電壓', '滿載中拔出 DUT，量 HV+ / HV− 刀片之間的電壓', '2 s 內降到 60 V 以下', ['connector', 'precharge', 'dclink'], ['pskill', 'pe'],
+    D => { const ok = !D.has('pskill'); return RES(ok ? '0.25 s 降到 60 V 以下' : '2 s 時仍有約 590 V', ok, wResid(ok), ok ? 'PSKILL 一斷開，輸入繼電器就斷開，DC-link 和刀片分開；刀片上只剩很小的 X 電容，很快就放完電。' : '輸入繼電器沒有斷開，DC-link 的 1.7 mF 還接在刀片上，只能靠均壓電阻慢慢放電：拔出來的 PSU 刀片碰了會觸電。'); }),
+
+  TI('EMC-01', 'Conducted Emission, CE', '傳導發射', 'CISPR 32 Class A，800 V 輸入經 DC LISN，多個負載', '低於限值並留 ≥ 6 dB 餘裕', ['emi', 'llc_sw'], ['lisn', 'vin'],
+    (D, j) => { const m = (D.has('ycap') ? -4.6 : 7.4) + j(0.3); return RES(m >= 0 ? `最小餘裕 ${fx(m)} dB` : `超標 ${fx(-m)} dB`, m >= 6, { k: 'spec', band: 'CE', margin: m, need: 6, boost: D.has('ycap') ? 10 : 0, tdiv: 'QP · 150 kHz–30 MHz · DC LISN · dBµV' }); }),
+  TI('EMC-02', 'Radiated Emission, RE', '輻射發射', 'CISPR 32 Class A', '低於限值並留 ≥ 6 dB 餘裕', ['emi', 'housing', 'llc_sw'], ['vin'],
+    (D, j) => { const m = 6.8 + j(0.3); return RES(`最小餘裕 ${fx(m)} dB`, m >= 6, { k: 'spec', band: 'RE', margin: m, need: 6, boost: 0, tdiv: 'QP · 30 MHz–1 GHz · 10 m · dBµV/m' }); }),
+  TI('EMC-03', 'ESD', '靜電放電', 'IEC 61000-4-2，接觸 > 5.6 kV、空氣 > 11.2 kV', '輸出不中斷，Modbus 可自動恢復', ['housing', 'dsp_sec'], ['chassis'],
+    () => CK('符合', [['接觸 6 kV：輸出不中斷', true], ['空氣 12 kV：輸出不中斷，Modbus 偶發錯誤自動恢復', true]])),
+  TI('EMC-04', 'Radiated Immunity', '輻射抗擾', 'IEC 61000-4-3，> 3 V/m', '輸出與通訊正常', ['housing', 'dsp_sec'], ['vout', 'sig'],
+    () => CK('符合', [['3 V/m、80 MHz–6 GHz：輸出不中斷', true], ['Modbus 無錯誤', true]])),
+  TI('EMC-05', 'EFT / Burst', '快速暫態脈衝', 'IEC 61000-4-4，DC 埠 > 1.0 kV', '輸出不中斷', ['emi'], ['vin', 'vout'],
+    () => CK('符合', [['DC 埠 1 kV：輸出不中斷', true]])),
+  TI('EMC-06', 'Surge', '突波', 'IEC 61000-4-5，DC 埠 > 0.5 kV', '輸出不中斷、不損壞', ['emi', 'dclink'], ['vin', 'vout'],
+    () => CK('符合', [['線對線、線對地 0.5 kV：輸出不中斷', true]])),
+  TI('EMC-07', 'Conducted Immunity', '傳導抗擾', 'IEC 61000-4-6，DC 埠 > 3 Vrms', '輸出與通訊正常', ['emi', 'dsp_sec'], ['vin', 'sig'],
+    D => CK(OKF('符合', 'Modbus 通訊錯誤'), [['3 Vrms、150 kHz–80 MHz：輸出不中斷', true], [D.has('ycap') ? '1–4 MHz：Modbus CRC 錯誤率 18%，共模雜訊進到通訊介面' : 'Modbus 無錯誤', !D.has('ycap')]])),
+  TI('EMC-08', 'DC Dips & Interruptions', '直流驟降與中斷', 'IEC 61000-4-29，滿載', '中斷 5 ms：輸出不中斷；驟降到 50%：不損壞，恢復後自動重啟', ['dclink', 'dsp_pri'], ['vin', 'vout'],
+    D => CK(OKF('符合', '5 ms 中斷時輸出掉落'), [[D.has('link') ? '中斷 5 ms：保持時間只有約 4.4 ms，輸出掉落' : '中斷 5 ms：輸出不中斷（保持時間約 6.4 ms）', !D.has('link')], ['驟降到 400 V 100 ms：欠壓關機，恢復後自動重啟', true]])),
+  TI('EMC-09', 'Magnetic Field Immunity', '磁場抗擾', 'IEC 61000-4-8，> 1 A/m', '輸出與讀值正常', ['shunt', 'dsp_sec'], ['vout'],
+    () => CK('符合', [['1 A/m：輸出與電流讀值正常', true]])),
+
+  TI('SYS-01', '800 V Loss → BBU Takeover', '800 V 中斷，BBU 接手', '機櫃滿載，800 V 中斷', 'BBU 在 PSU 輸出停止前就緒，50 V 匯流排不低於 47.5 V', ['dclink', 'dsp_sec'], ['vin', 'bus', 'bbu'],
+    (D, j) => { const H = teH8(D, j), ta = teTa8(H), gap = ta + 5 > H, vmin = gap ? 49 - (ta + 5 - H) * 10 : 48.6;
+      return RES(gap ? `匯流排掉到 ${fx(vmin, 1)} V` : `匯流排最低 ${fx(vmin, 1)} V`, vmin >= 47.5, wSys800(H, ta), '假設 BBU 收到 DC_Loss_L 後需要約 5 ms 準備；所以 DC_Loss_L 要在 PSU 撐不住之前至少 5 ms 拉低。'); }),
+  TI('SYS-02', 'Recovery & BBU Recharge', '恢復與 BBU 回充', '800 V 恢復', 'PSU 依序軟啟動接回；DC_Loss_L 在輸出恢復 ≥ 500 ms 後放開；BBU 開始回充', ['dsp_sec'], ['vin', 'bus', 'bbu'],
+    () => CK('符合', [['PSU 軟啟動接回 50 V 匯流排', true], ['520 ms 後 DC_Loss_L 放開，BBU 停止放電', true], ['BBU 開始回充，PSU 負載平順上升', true]])),
+  TI('SYS-03', 'Output Short Does Not Assert DC_Loss_L', '輸出短路不觸發 DC_Loss_L', '50 V 匯流排短路', 'OCP / SCP 動作，但 DC_Loss_L 不拉低（不叫 BBU 去供短路）', ['dsp_sec'], ['short', 'sig'],
+    () => CK('符合', [['SCP 動作、輸出關閉', true], ['DC_Loss_L 維持高（不觸發 BBU）', true]])),
+  TI('SYS-04', 'Fuse Open → DC_Loss_L', '保險絲熔斷時的 DC_Loss_L', '模擬輸入保險絲熔斷（800 V 還在）', 'DC_Loss_L 拉低；300 s 後自動放開', ['dc_fuse', 'dsp_sec'], ['sig', 'vin'],
+    () => CK('符合', [['輸入保險絲開路：DC_Loss_L 拉低、琥珀燈亮', true], ['300 s 後 DC_Loss_L 自動放開（BBU 不會一直被叫）', true]])),
+  TI('SYS-05', 'N+1 Current Sharing', 'N+1 均流', '6 台並聯、總負載 70%，拔掉一台', '各台偏差 ≤ ± 2%；拔掉一台後其他台自動分擔', ['dsp_sec', 'shunt'], ['bus', 'psu2'],
+    (D, j) => { const e1 = D.has('shunt') ? -6.8 : 0.5 + j(0.2); const rows = [['PSU #1（DUT）', Math.abs(e1), 2, '%'], ['PSU #2', Math.abs(-0.3 + j(0.2, 'b')), 2, '%'], ['PSU #3', Math.abs(0.4 + j(0.2, 'c')), 2, '%'], ['PSU #4', Math.abs(-0.2 + j(0.2, 'd')), 2, '%'], ['PSU #5', Math.abs(0.3 - e1 / 4 + j(0.15, 'e')), 2, '%'], ['PSU #6', Math.abs(-0.4 - e1 / 4 + j(0.15, 'f')), 2, '%']];
+      return RES(`DUT 偏差 ${fx(e1)}%`, rows.every(r => r[1] <= 2), { k: 'bars', rows, tdiv: '|偏差| / 上限' }); }),
+];
+const TE_HOURS_CAT_800 = { IN: 1, HU: 1, EFF: 1, OUT: 1, PRT: 1, THM: 4, COM: 0.5, SAF: 0.5, EMC: 6, SYS: 2 };
+const TE_HOURS_800 = {
+  'IN-01': 2, 'IN-03': 0.5, 'IN-04': 0.5, 'IN-07': 0.5, 'IN-08': 0.5, 'HU-03': 0.5,
+  'EFF-01': 3, 'EFF-02': 0.5, 'EFF-03': 1.5, 'EFF-04': 0.5, 'OUT-04': 1.5, 'OUT-05': 2, 'OUT-11': 3, 'OUT-12': 1.5, 'OUT-14': 0.5,
+  'PRT-05': 4, 'PRT-09': 3, 'THM-01': 8, 'THM-02': 4, 'THM-04': 6, 'THM-05': 2, 'THM-06': 72, 'THM-08': 6, 'THM-09': 24,
+  'COM-01': 3, 'COM-02': 2, 'COM-03': 1, 'COM-07': 1, 'COM-08': 1, 'COM-09': 1, 'SAF-06': 8, 'SAF-07': 8, 'SAF-08': 2, 'SAF-11': 0.2, 'EMC-01': 4,
+};
+
+/* ---------- walkthroughs for the 800 V unit: DC hi-pot (SAF-01) and ground continuity from the PE blade (SAF-04) ---------- */
+const HPT_STEPS_800 = [
+  { t: '耐壓測試在測什麼', f: 'wide', kind: 'info',
+    b: '這台的輸入是 800 V 直流（HV+、HV−、DC-link、突波限制），二次側是使用者碰得到的 50 V。兩邊靠主變壓器、數位隔離器和偏壓電源的隔離變壓器隔開（3D 上發亮的零件）。耐壓測試在兩邊之間加上遠高於工作電壓的電壓、維持 60 秒，確認絕緣不會崩潰。<br><br>這次照 <b>SAF-01 800 V 輸入–二次側（加強絕緣）</b>走一遍。和 AC 機種最大的不同：<b>用 DC 耐壓</b>，以及<b>先確認 DC-link 已經放電</b>。' },
+  { t: '點檢測試器', f: 'tester', kind: 'q',
+    b: '開始前先確認測試器本身判定正常。把輸出接到點檢治具：一顆電阻，讓電流剛好超過跳脫上限。',
+    q: '接上這顆點檢電阻並啟動，正常的測試器應該顯示？',
+    o: [['FAIL（跳脫）', 1, '對。會跳脫才代表判定正常；再換成開路確認會 PASS。點檢結果要記錄，點檢不過的測試器不能用。'],
+        ['PASS（通過）', 0, '電流已經超過上限還顯示 PASS，代表測試器判定失靈；拿它測產品，壞品會被放過去。'],
+        ['沒有反應', 0, '沒反應可能是高壓沒輸出或測試線斷了，一樣不能用，要先檢查或送修。']],
+    done: s => { s.status = 'CHECK OK'; } },
+  { t: '安全準備', f: 'tester', kind: 'check',
+    b: '耐壓是會致命的高壓測試，這台又有 800 V 的儲能電容。開始前把下面三件事做完、逐項打勾。',
+    c: ['直流電源關閉，HV 介面盒的接觸器斷開並上鎖掛牌（LOTO）', '測試區圍起來，掛上「高壓測試中」，站在絕緣墊上', '確認測試器接地線和互鎖正常（護蓋一打開就斷高壓）'] },
+  { t: '斷開 800 V、確認放電', f: 'inlet', kind: 'q',
+    b: '直流電源已經關了，也拔掉了 800 V 輸入線（3D 上的橘色輸入線消失）。可是 DC-link 的 1.7 mF 電容在 800 V 時存了約 540 J。',
+    q: '接下來可以直接接測試線嗎？',
+    o: [['可以，電源已經關了', 0, '電源關了不代表電容放完電。540 J 足以致命；PSU 的主動放電電路也可能故障。'],
+        ['用手背輕碰一下刀片，確認沒電', 0, '絕對不行。確認有沒有電一定要用儀器，而且要先確認儀器本身正常。'],
+        ['用額定 1000 V 的電表量 DC-link（HV 介面盒的量測端子），確認低於 60 V 再開始', 1, '對。先在已知電源上確認電表正常，再量 HV+ 對 HV−；低於 60 V 才算安全。必要時用放電棒經電阻放電。']],
+    done: s => { s.unplugged = true; } },
+  { t: '短接輸入側', f: 'inlet', kind: 'q',
+    b: '耐壓要把「一整側」當成一個點，所以同一側的線要全部短接在一起。',
+    q: '800 V 輸入側要怎麼接？',
+    o: [['只接 HV+', 0, 'HV− 浮接時，高壓會跨在 DC-link、突波限制電路和 EMI 濾波器上，可能打壞輸入零件，量到的也不是輸入側對二次側的絕緣。'],
+        ['HV+ 接高壓、HV− 接回路', 0, '這樣等於在 HV+ 和 HV− 之間加幾千伏，DC-link 電容和 SiC 開關會直接被打壞，也沒有測到隔離。'],
+        ['HV+ 和 HV− 短接在一起', 1, '對。用短路插頭插在 HV 介面盒上方的測試埠（3D 上紅色插頭），把 HV+ 和 HV− 連起來，整個輸入側在同一個電位。']],
+    done: s => { s.short = true; } },
+  { t: '短接二次側', f: 'fixture', kind: 'q',
+    b: '另一側也一樣要短接成一個點。',
+    q: '二次側要怎麼處理？',
+    o: [['+50 V、RTN 和所有訊號針一起短接', 1, '對。治具上用銅排把 +50 V 和 RTN 短接（3D 上的銅排），訊號插座也接上短接座：Modbus、PSKILL、位址腳都屬於二次側。'],
+        ['只短接 +50 V 和 RTN，訊號針不管', 0, '訊號電路也在二次側。浮接時高壓會跨在訊號電路和功率電路之間，可能打壞通訊介面或 MCU。'],
+        ['不用管', 0, '二次側浮接時，高壓會跨在二次側零件之間，可能打壞輸出電容或 SR MOSFET。']],
+    done: s => { s.secShort = true; } },
+  { t: '接上測試線', f: 'wide', kind: 'q',
+    b: '紅色是高壓輸出（HV），黑色是回路（RETURN）。',
+    q: 'SAF-01 量輸入側對二次側，線要怎麼接？',
+    o: [['紅 → 輸入側短路插頭，黑 → 外殼', 0, '這是 SAF-02 輸入側對外殼（基本絕緣），不是這次要量的。'],
+        ['紅 → 輸入側短路插頭，黑 → 二次側短接銅排', 1, '對。高壓加在輸入側、二次側當回路，量的就是兩者之間的加強絕緣。3D 上可以看到紅線接到 HV 介面盒上的插頭、黑線接到治具的銅排。'],
+        ['紅、黑都接外殼', 0, '兩端接同一點，等於沒有加壓。']],
+    done: s => { s.leads = true; } },
+  { t: 'AC 還是 DC', f: 'tester', kind: 'q',
+    b: '這台的加強絕緣，例如要 5400 Vac 或 7600 Vdc（示意值，實際依標準查表）。測試器的 AC 輸出最高 5 kV、DC 最高 10 kV。',
+    q: '要怎麼設？',
+    o: [['AC 5000 V（測試器的最大值）', 0, '低於要求的 5400 Vac，測試無效。不能因為儀器打不到就降低標準。'],
+        ['DC 7600 V', 1, '對。7600 ≈ 5400 × √2，等於 AC 的峰值。DC 耐壓只在上升時對電容充電，之後只剩很小的漏電流；這台的工作電壓本來就是直流，用 DC 也很合理。'],
+        ['AC 5400 V', 0, '測試器的 AC 最高只有 5 kV，打不到；要換更大的測試器，或改用 DC。']],
+    done: s => { Object.assign(s.cfg, { mode: 'DC', v: '7600' }); } },
+  { t: '設定跳脫電流', f: 'tester', kind: 'q',
+    b: 'DC 耐壓時，上升的 5 秒內要對 Y 電容和繞組電容充電，充電電流約 3 mA；到達設定電壓後，正常的漏電流只有幾 µA。',
+    q: '跳脫上限設多少比較適合？',
+    o: [['0.1 mA', 0, '上升期間約 3 mA 的充電電流就會讓測試器跳脫（假 FAIL）。'],
+        ['5 mA', 1, '對。比充電電流高，不會假跳脫；絕緣真的崩潰時電流會衝到幾十 mA，一樣抓得到。實際數值依客戶或安規規定。'],
+        ['20 mA', 0, '太鬆：絕緣已經在漏電也不會跳脫，判定沒有意義。']],
+    done: s => { s.cfg.trip = '5'; } },
+  { t: '上升與持續時間', f: 'tester', kind: 'q',
+    b: 'DC 耐壓的上升時間決定充電電流的大小。',
+    q: '哪一組設定正確？',
+    o: [['上升 5 s，持續 60 s', 1, '對。慢慢升壓讓充電電流維持在跳脫上限以下；型式測試持續 60 秒，產線篩檢才用 1 秒（電壓提高 20%）。'],
+        ['上升 0 s，持續 60 s', 0, '瞬間加 7600 V，充電電流尖峰遠超過上限，測試器會假跳脫；也會對 DUT 造成不必要的衝擊。'],
+        ['上升 5 s，持續 1 s', 0, '1 秒是產線用的，型式測試要 60 秒。']],
+    done: s => { Object.assign(s.cfg, { ramp: '5', dwell: '60' }); s.status = 'READY'; } },
+  { t: '加壓測試', f: 'tester', kind: 'run', a: 'START 開始加壓',
+    b: '確認沒有人在測試區內、雙手離開 DUT，再按 START。看下方示波器：電壓在 5 秒內升到 7600 V，上升期間有約 3 mA 的充電電流；到達設定值後電流掉到幾乎是 0，撐滿 60 秒（畫面加速播放）。警示燈會閃。' },
+  { t: '測試結束後', f: 'tester', kind: 'q',
+    b: '測試器顯示 PASS，高壓已經停止輸出。',
+    q: '接下來第一件事是？',
+    o: [['馬上拆測試線', 0, 'DC 耐壓後，DUT 的 Y 電容、繞組電容和測試線都還帶著幾千伏，碰了會被電擊。'],
+        ['等測試器顯示放電完成、確認 0 V 後再拆線', 1, '對。DC 耐壓一定要等測試器的放電程序跑完；必要時再用放電棒對輸入側和二次側各放一次，確認後才拆測試線和短接。'],
+        ['直接插回治具開機', 0, '還沒放電、短路插頭和短接銅排也還在，通電會直接短路。']],
+    done: s => { s.status = 'DISCHARGED'; } },
+  { t: '記錄與後續', f: 'wide', kind: 'q',
+    b: '耐壓做完不代表結束。',
+    q: '還要做什麼？',
+    o: [['再打一次耐壓確認', 0, '重複打耐壓會累積絕緣損傷，不要隨便重打。'],
+        ['結果是 PASS 就不用記錄', 0, '安規測試要能追溯：電壓、模式、時間、漏電流、設備編號和點檢紀錄都要留。'],
+        ['記錄電壓、模式、時間、漏電流和結果，再用 1000 V 量一次絕緣電阻、和耐壓前比較', 1, '對。耐壓後絕緣電阻明顯下降，代表絕緣可能受損，就算耐壓 PASS 也要追查。最後拆掉短接，DUT 才能插回去做功能測試。']],
+    done: s => { Object.assign(s, { leads: false, short: false, secShort: false, unplugged: false, status: 'DONE' }); } },
+];
+const GCT_STEPS_800 = [
+  { t: '接地連續性在測什麼', f: 'wide', kind: 'info',
+    b: 'PSU 的金屬外殼是使用者摸得到的。萬一 800 V 碰到外殼（絕緣破損、螺絲掉進去），故障電流要經由<b>保護接地（PE）</b>流走，讓上游保護動作，外殼才不會帶電。<br><br>這台沒有電源線，PE 路徑從後端連接器的 <b>PE 刀片</b>開始，經過接地線、螺絲和外殼的搭接（3D 上發亮的連接器和外殼）。PE 刀片是最長的那一片：插入時最先接觸、拔出時最後分開。' },
+  { t: '點檢測試器', f: 'tester', kind: 'q',
+    b: '耐壓測試器也有接地連續性（Ground Bond）功能。開始前先點檢：測試線前端互相夾住做歸零，再接一顆已知阻值的標準電阻。',
+    q: '接上 100 mΩ 的標準電阻點檢，正常的讀值應該是？',
+    o: [['只要顯示 PASS 就好，不用看數字', 0, '100 mΩ 剛好在上限附近，只看 PASS / FAIL 看不出儀器有沒有偏移。要看讀值。'],
+        ['0 mΩ', 0, '讀到 0 代表量測線可能短在一起或電阻沒接上；歸零才應該是 0，接標準電阻時要讀到它的阻值。'],
+        ['約 100 mΩ（在儀器準確度內）', 1, '對。讀值和標準電阻一致，判定才可信。點檢結果要記錄。']],
+    done: s => { s.status = 'CHECK OK'; } },
+  { t: '安全準備', f: 'tester', kind: 'check',
+    b: '接地測試的開路電壓很低，不會電擊，但電流有幾十安培：接觸不良的地方會發熱、冒火花。這台還有 800 V 的電容要注意。',
+    c: ['直流電源關閉、800 V 輸入線拔除，確認 DC-link < 60 V', '測試線、夾子和探針沒有破損，先接牢再啟動；測試中不要拔', '夾子不要碰到自己或 DUT 上其他電路'] },
+  { t: '斷開 800 V', f: 'inlet', kind: 'act', a: '關掉直流電源、拔掉 800 V 輸入線', doneTxt: '800 V 已斷開（3D 上的橘色輸入線消失），DC-link 量到 0 V。',
+    b: '接地測試要在 DUT 不通電時做。測試電流會灌進 PE，DUT 還接著 800 V 配電的話，電流會跑進機櫃的接地系統，量到的也不是 PSU 自己的接地路徑。',
+    done: s => { s.unplugged = true; } },
+  { t: '兩線制還是四線制', f: 'tester', kind: 'q',
+    b: '判定上限只有 0.1 Ω（100 mΩ）。測試線本身大約 20–30 mΩ，夾子的接觸電阻也有幾 mΩ。',
+    q: '要用哪種接法？',
+    o: [['四線制（Kelvin）：電流線和電壓量測線分開，量測點在電流線內側', 1, '對。電壓只量 DUT 兩端，測試線的壓降不算進去。'],
+        ['兩線制：同一條線送電流、也量電壓', 0, '測試線和夾子的電阻會一起算進去，好的 DUT 也可能被判 FAIL；而且每次夾的位置不同，讀值會跳。'],
+        ['用三用電表的歐姆檔量就好', 0, '三用電表只送幾 mA。接地線斷到只剩幾股、螺絲沒鎖緊時，小電流量起來一樣很低；要用大電流才看得出接點撐不撐得住故障電流。']],
+    done: s => { s.cfg.wire = '4'; } },
+  { t: '連接器這一端', f: 'rcpt', kind: 'q',
+    b: 'DUT 插在治具的盲插插座上，PE 刀片在插座裡面。',
+    q: '電流線和量測線的這一端要接在哪裡？',
+    o: [['治具板的 PE 接地柱', 0, '這樣量到的包含治具的接地線和插座的接觸點，不是 PSU 本身的接地路徑；治具接觸不良也會讓好的 DUT 被判 FAIL。'],
+        ['HV− 刀片', 0, 'HV− 是電源回路，不是保護接地。這樣量的不是 PE 路徑。'],
+        ['插座上方的 PE 量測窗：探針直接頂在 PSU 的 PE 刀片上', 1, '對。量測窗讓探針不經過治具配線、直接接觸 PSU 的 PE 刀片（3D 上紅色測試線）。沒有這種治具時，就把 DUT 拔出來，用轉接頭只接 PE 刀片。']],
+    done: s => { s.leads = 'A'; } },
+  { t: '外殼這一端', f: 'chassis', kind: 'q',
+    b: '另一端接在外殼上。外殼大部分有塗層。',
+    q: '夾在外殼的哪裡？',
+    o: [['離連接器最遠、使用者摸得到的金屬：前面板把手旁的裸金屬（指定測試點）', 1, '對。量最差的那條路徑。前面板離後端的 PE 刀片最遠，而且是使用者最常碰的地方。'],
+        ['連接器旁邊最近的外殼螺絲', 0, '這段路徑最短，量起來最漂亮，但沒有驗證到外殼其他部分。'],
+        ['外殼上任何一個塗層表面都可以', 0, '塗層是絕緣的，夾在上面接觸電阻很大，好的 DUT 也會被判 FAIL；大電流還可能燒出火花。']] },
+  { t: '設定測試電流', f: 'tester', kind: 'q',
+    b: '測試電流依標準查表：和上游保護裝置的額定有關。這次以 40 A 為例（示意值）。',
+    q: '電流設多少？',
+    o: [['1 A', 0, '電流太小：接地線只剩幾股、壓接不良時，小電流量起來一樣低，看不出它撐不撐得住真正的故障電流。'],
+        ['400 A', 0, '遠超過標準要求，可能把接點或細線燒壞，也不是規定的測試條件。'],
+        ['40 A', 1, '對。用接近故障電流的大電流，才能驗證接點不會在故障時燒斷。實際數值依標準和客戶規格查表。']],
+    done: s => { s.cfg.cur = '40'; } },
+  { t: '時間與判定上限', f: 'tester', kind: 'q',
+    b: '電流要持續一段時間，讓接點有機會發熱：不好的接點會在這段時間內電阻上升。',
+    q: '哪一組設定正確？',
+    o: [['1 s，上限 1 Ω', 0, '1 Ω 太鬆：故障電流會被限制住，保護可能不動作；1 s 也只適合產線。'],
+        ['120 s，上限 0.1 Ω', 1, '對。型式測試常見 120 s、≤ 0.1 Ω（依標準查表）。這台沒有可拆的電源線，直接從 PE 刀片量起。'],
+        ['120 s，上限 1 mΩ', 0, '太嚴：接地線加上螺絲的接觸電阻正常就有 10–40 mΩ，好的 DUT 也過不了。']],
+    done: s => { Object.assign(s.cfg, { time: '120', lim: '100' }); s.status = 'READY'; } },
+  { t: '開始量測', f: 'tester', kind: 'run', a: 'START 開始量測',
+    b: '探針和夾子都接牢了再按 START。看下方示波器：電流在 1 秒內升到 40 A、撐滿 120 秒（畫面加速播放），四線制量到的電阻應該平穩地停在上限以下。' },
+  { t: '判讀結果', f: 'tester', kind: 'q',
+    b: '前面板讀到 28 mΩ，PASS。假設換成另一台，讀值在 120 秒內從 40 mΩ 慢慢爬到 95 mΩ，還是在 100 mΩ 以內。',
+    q: '那一台你會怎麼處理？',
+    o: [['記錄為異常並追查：通常是螺絲沒鎖緊、壓接不良或線徑太細', 1, '對。大電流下電阻持續上升是接點不良的典型特徵。檢查扭力、端子壓接和接觸面是否有塗層，修好再重測。'],
+        ['還是 PASS，直接放行', 0, '數字雖然沒超過上限，但電阻一直上升代表接點在發熱，真正故障時可能先燒斷。'],
+        ['把電流調低重測，讓它過', 0, '改測試條件讓產品通過，等於把問題藏起來。']] },
+  { t: '換量上蓋', f: 'wide', kind: 'act', a: '把外殼端的夾子移到上蓋，再量一次', doneTxt: '上蓋：41 mΩ，PASS。前面板和上蓋都量完了。',
+    b: '上蓋是另一片可觸及的金屬，靠螺絲和外殼搭接。先停止輸出，PE 刀片那端不動，把外殼端的夾子移到上蓋的裸金屬點，用同樣的條件再量一次。',
+    done: s => { s.leads = 'B'; s.read = '41'; s.status = 'PASS'; } },
+  { t: '為什麼排在耐壓之前', f: 'wide', kind: 'q',
+    b: '安規測試的順序通常是：接地連續性 → 耐壓 → 絕緣電阻。',
+    q: '為什麼接地連續性要先做？',
+    o: [['只是習慣，順序不重要', 0, '順序有安全上的理由：耐壓和之後的功能測試都靠外殼可靠接地。'],
+        ['先確認接地路徑可靠，輸入對外殼的耐壓才有意義；接地斷了，外殼在耐壓或之後的測試中可能帶電', 1, '對。接地連續性 FAIL 時，不要繼續做耐壓，先修好接地。最後記錄電流、時間、每個量測點的讀值，拆掉測試線。'],
+        ['接地測試的大電流可以修復耐壓打出來的損傷', 0, '大電流不會修復絕緣，兩種測試測的是不同的東西。']],
+    done: s => { Object.assign(s, { leads: false, unplugged: false, status: 'DONE' }); } },
+];
+const TUTS_800 = {
+  hp: { steps: HPT_STEPS_800, id: 'SAF-01', pill: 'Hi-Pot 逐步教學（DC）', color: '#ff4d5e', sub: 'SAF-01 · 800 V 輸入–二次側 · 加強絕緣 · DC',
+    sel0: ['xfmr', 'isolator', 'sb'], running: '高壓輸出中…不要碰 DUT', passTxt: '60 s 通過 · DC 7600 V · 0.03 mA',
+    run: s => { s.plot = wHipot({ V: 7600, mode: 'DC', ramp: 5, dwell: 60, trip: 5, leak: 0.03, chg: 3.0 }); },
+    scope: 'Hi-Pot 教學 · SAF-01 800 V 輸入–二次側（DC）', idle: '照右邊的步驟做；按 START 加壓後，這裡會顯示電壓和漏電流',
+    note: 'DC 耐壓：上升期間是電容的充電電流，到達設定電壓後只剩很小的漏電流。如果絕緣崩潰，電流會突然衝高、測試器跳脫。',
+    endEn: 'SAF-01 Hi-pot: 800 V Input – Secondary · 7600 Vdc · 60 s',
+    endTip: '<b>800 V 機種的耐壓重點</b>點檢測試器 → 安全準備（含 LOTO）→ 斷開 800 V、<b>量 DC-link 確認 < 60 V</b> → HV+ / HV− 短接 → 50 V、RTN、訊號一起短接 → 接線 → <b>DC 模式</b> → 跳脫 / 上升 / 持續 → 加壓 → <b>等放電完成</b> → 記錄並量絕緣電阻。<br>安規的順序通常是：接地連續性 → 耐壓 → 絕緣電阻。',
+    practice: '到 SAF-01 自己設定一次', endNote: 'SAF-02、SAF-10、SAF-11 的流程一樣，只差接點、電壓和模式；SAF-02 試試看用 AC 打，會看到 Y 電容造成的假 FAIL。',
+    onPractice: () => { delete tst.hp['SAF-01']; teSave(); toast('照剛剛的流程，在卡片上把耐壓測試器設定好再執行'); } },
+  gc: { steps: GCT_STEPS_800, id: 'SAF-04', pill: '接地連續性逐步教學', color: '#3ddc84', sub: 'SAF-04 · PE 刀片 → 外殼 · 40 A · ≤ 0.1 Ω',
+    sel0: ['dc_inlet', 'housing'], running: '40 A 輸出中…不要拔夾子', passTxt: '120 s 通過 · 40 A · 28 mΩ（前面板）',
+    run: s => { s.read = '28'; s.plot = wGround({ I: 40, time: 120, lim: 100, R: 28 }); },
+    scope: '接地連續性教學 · SAF-04 PE 刀片 → 前面板', idle: '照右邊的步驟做；按 START 後，這裡會顯示測試電流和四線制量到的電阻',
+    note: '電流維持 40 A 時電阻平穩，代表接點牢靠；如果電阻一路往上爬，通常是螺絲鬆或壓接不良在發熱。',
+    endEn: 'SAF-04 Ground Continuity · 40 A · 120 s · ≤ 0.1 Ω',
+    endTip: '<b>接地連續性流程重點</b>點檢（歸零 + 標準電阻）→ 安全準備 → 斷開 800 V → 四線制 → <b>探針直接接 PSU 的 PE 刀片</b>（不經過治具配線）→ 外殼最遠的裸金屬點 → 設定電流 / 時間 / 上限 → 量測 → 看讀值和趨勢 → 每個可觸及金屬件都要量（前面板、上蓋）。',
+    practice: '到 SAF-04 看量測結果', endNote: '遊戲裡的 SAF-04 量測會直接給出讀值；實務上每一個可觸及的金屬件都要照這個流程量。',
+    onPractice: () => {} },
+};
+
+/* ================= TE bench sets: what each model's TE tab uses ================= */
+let TE_SET = null, TE_CATS, TE_PROBES, TE_DEFECTS, TE_SAMPLES, FIX_DEFS, FIX, HP_REQ, HP_NODES, HP_OPTS, SC_OPTS, SC_TXT, SC_GOOD, RIP, TE_HOURS, TE_HOURS_CAT, TUTS;
+const TE_SETS = {
+  dc52: { key: 'dc52', name: '4.4 kW / 52 V PSU', en: '4.4 kW / 52 V PSU', file: 'PSU-4K4-52V', store: 'psu-te-dc52-v1', bench: 'bench',
+    items: TE_ITEMS_52, cats: TE_CATS_52, probes: TE_PROBES_52, defects: TE_DEFECTS_52, samples: TE_SAMPLES_52, fix: FIX_DEFS_52,
+    hpReq: HP_REQ_52, hpNodes: HP_NODES_52, hpOpts: HP_OPTS_52, scOpts: SC_OPTS_52, scTxt: SC_TXT_52, scGood: SC_GOOD_52, rip: RIP_52,
+    hours: TE_HOURS_52, hoursCat: TE_HOURS_CAT_52, tuts: TUTS_52, acFor: teAcFor52, paFor: tePaFor52, labelAt: FIX_LABEL_AT_52,
+    benchBtn: 'AC 電源 + 治具板', instPill: 'AC 側儀器', screenOf: { fx_acA: 0, fx_acB: 1 },
+    scr: ['AC SOURCE A · FEED A', 'AC SOURCE B · FEED B'], paTitle: 'POWER ANALYZER · CH1 INPUT',
+    hpEnds: { pri: ['plugA', 'plugB'], L: ['plugA'], feedA: ['plugA'], feedB: ['plugB'], sec: ['sec'], pe: ['pe'] },
+    hpHalf: ['L', 'L、N 沒有短接：電壓會跨在 X 電容和輸入整流路徑上，可能打壞輸入零件，也量不到真正的絕緣。'],
+    gcLeads: { A: { hv: ['plugA'], ret: ['pe'] }, B: { hv: ['plugB'], ret: ['pe'] } }, gcTxt: { A: 'PE A → CHASSIS', B: 'PE B → CHASSIS' },
+    unplugTxt: '兩條 AC 電源線已拔除，DUT 不通電', unplugWarn: '危險：DUT 還接著 AC 電源。先拔掉兩條電源線、確認不通電，再加高壓',
+    view: [1.5, 1.2, -0.5], overviewAt: [2.6, 1.2, -1.5, 62],
+    focus: { inlet: [-16.2, 1.8, -1.2, 12], chassis: [-15.6, 1.2, 2.2, 12], fixture: [17.2, 1.8, 0.2, 11], rcpt: [17.2, 1.8, 0.2, 11], wide: [0, 1.2, 0.8, 46] },
+    overview: { sub: 'AC Sources · Power Analyzer · Test Fixture / Load Board',
+      lead: 'PSU 前面接兩台可程控 AC 電源（Feed A / B）和功率分析儀，電源線經過量測分接盒再插進 PSU。治具板接在 PSU 尾端，代替機櫃的匯流排和背板：PSU 的銅夾夾住治具的插刀，訊號針腳插進訊號插座。治具把大電流導到電子負載，同時提供正確的量測點（Kelvin 電壓、漣波 BNC、參考分流器）和測試用的開關（電容組、短路、外部匯流排）。',
+      groups: [['AC 側儀器（PSU 前方）', d => d.kind], ['輸出側治具板（PSU 後方）', d => !d.kind]],
+      note: '選任何測項時，AC 電源和功率分析儀的螢幕會顯示那個測項的設定（電壓、頻率、斷電相位、程序）。' } },
+  dc800: { key: 'dc800', name: '30 kW / 800 V → 50 V DC PSU', en: '30 kW · 800 V DC → 50 V PSU', file: 'PSU-30K-800V', store: 'psu-te-dc800-v1', bench: 'bench800',
+    items: TE_ITEMS_800, cats: TE_CATS_800, probes: TE_PROBES_800, defects: TE_DEFECTS_800, samples: TE_SAMPLES_800, fix: FIX_DEFS_800,
+    hpReq: HP_REQ_800, hpNodes: HP_NODES_800, hpOpts: HP_OPTS_800, scOpts: SC_OPTS_800, scTxt: SC_TXT_800, scGood: SC_GOOD_800, rip: RIP_800,
+    hours: TE_HOURS_800, hoursCat: TE_HOURS_CAT_800, tuts: TUTS_800, acFor: teAcFor800, paFor: tePaFor800, labelAt: FIX_LABEL_AT_800,
+    benchBtn: '800 V 直流電源 + 治具板', instPill: '儀器', screenOf: { fx_dcs: 0 },
+    scr: ['DC SOURCE · 0–1000 V', ''], paTitle: 'POWER ANALYZER · DC IN / 50 V OUT', hpMaxAC: 5000,
+    hpEnds: { pri: ['plugA'], hvp: ['plugA'], sec: ['sec'], pe: ['pe'] },
+    hpHalf: ['hvp', 'HV− 浮接：電壓會跨在 DC-link 電容、突波限制電路和 EMI 濾波器上，可能打壞輸入零件，也量不到輸入側對外的絕緣。HV+ 和 HV− 要短接在一起。'],
+    gcLeads: { A: { hv: ['peb'], ret: ['pe'] }, B: { hv: ['peb'], ret: ['cover'] } }, gcTxt: { A: 'PE BLADE → FRONT', B: 'PE BLADE → COVER' },
+    unplugTxt: '直流電源已關閉、800 V 輸入線已拔除，DC-link 已放電到 60 V 以下', unplugWarn: '危險：DUT 還接著 800 V。先關直流電源、拔掉輸入線，確認 DC-link 已放電到 60 V 以下，再加高壓',
+    view: [3.5, 1.2, -1.5], overviewAt: [4.5, 1.2, -2.5, 64],
+    focus: { inlet: [20.0, 2.0, -3.6, 12], chassis: [-15.8, 1.6, 2.6, 12], fixture: [19.0, 1.8, 1.2, 11], rcpt: [17.2, 2.4, -1.4, 9], wide: [2, 1.2, -0.5, 50] },
+    overview: { sub: 'DC Source · Power Analyzer · Blind-mate Fixture / Load Board',
+      lead: '這台沒有前面的 AC 輸入：800 V 和 50 V 都在 PSU 後端的盲插連接器上。治具板接在 PSU 尾端，最前面是和機櫃一樣的盲插插座；800 V 從板子後方的直流電源經過 HV 介面盒（接觸器、保險絲、量測點、互鎖）進到插座，50 V 從插座經疊層銅排、參考分流器送到電子負載。治具同時提供 Kelvin 電壓、漣波量測埠、電容組、短路開關和外部 50 V 輸入。',
+      groups: [['儀器（直流電源、量測、安規）', d => d.kind], ['治具板（PSU 後方，盲插連接器）', d => !d.kind]],
+      note: '選任何測項時，直流電源和功率分析儀的螢幕會顯示那個測項的設定（電壓、程序、負載）。' } },
+};
+// switch the TE tab to a model's bench set; progress lives in localStorage per set, so nothing is lost
+function teUse(key) {
+  if (TE_SET && TE_SET.key === key) return;
+  const s = TE_SETS[key]; TE_SET = s;
+  ({ cats: TE_CATS, probes: TE_PROBES, defects: TE_DEFECTS, samples: TE_SAMPLES, fix: FIX_DEFS, hpReq: HP_REQ, hpNodes: HP_NODES, hpOpts: HP_OPTS,
+     scOpts: SC_OPTS, scTxt: SC_TXT, scGood: SC_GOOD, rip: RIP, hours: TE_HOURS, hoursCat: TE_HOURS_CAT, tuts: TUTS } = s);
+  FIX = Object.fromEntries(FIX_DEFS.map(d => [d.id, d]));
+  TE = null;
+  Object.assign(tst, { cur: 's1', cat: 'IN', sel: null, part: null, run: null, queue: [], diag: null, msg: null, view: 'item', S: {}, hp: {}, lastInv: null, fix: null });
+  hpt.tut = 'hp'; hptReset();
+}
+teUse('dc52');
 function hptFocus(f) {
-  if (f === 'tester' && fixComps.fx_hipot) focusBox(new THREE.Box3().setFromObject(fixComps.fx_hipot.group), 9, 16);
-  else if (f === 'inlet') focusPoint(new THREE.Vector3(-16.2, 1.8, -1.2), 12);
-  else if (f === 'chassis') focusPoint(new THREE.Vector3(-15.6, 1.2, 2.2), 12);
-  else if (f === 'fixture') focusPoint(new THREE.Vector3(17.2, 1.8, 0.2), 11);
-  else focusPoint(new THREE.Vector3(0, 1.2, 0.8), 46);
+  if (f === 'tester' && fixComps.fx_hipot) { focusBox(new THREE.Box3().setFromObject(fixComps.fx_hipot.group), 9, 16); return; }
+  const p = TE_SET.focus[f] || TE_SET.focus.wide;
+  focusPoint(new THREE.Vector3(p[0], p[1], p[2]), p[3]);
 }
 // open a walkthrough ('hp' hi-pot, 'gc' ground continuity); switching to another one starts it from step 1
 function teHpTut(kind = 'hp') {
@@ -5525,7 +6430,7 @@ function hpSetupHTML(it) {
   const sel = k => `<label><span>${HP_LABEL[k]}</span><select data-hp="${k}"><option value="">— 選擇 —</option>${HP_OPTS[k].map(v => `<option value="${v}" ${c[k] === v ? 'selected' : ''}>${k === 'hv' || k === 'ret' ? HP_NODES[v] : v}</option>`).join('')}</select></label>`;
   return `<div class="hpbox"><p class="chain-t">耐壓測試器設定 · ${HP_REQ[it.hp].name}</p>
     <div class="hpgrid">${['hv', 'ret', 'mode', 'v', 'ramp', 'dwell', 'trip'].map(sel).join('')}</div>
-    <label class="hpchk"><input type="checkbox" data-hp="unplug" ${c.unplug ? 'checked' : ''}> 兩條 AC 電源線已拔除，DUT 不通電</label>
+    <label class="hpchk"><input type="checkbox" data-hp="unplug" ${c.unplug ? 'checked' : ''}> ${TE_SET.unplugTxt}</label>
     <p class="note">${ready ? '設定完成。按「執行測試」加高壓；設定錯了，量測會被判定無效（不記錄，挑戰模式照樣扣時數）。' : '照測試條件把每一欄設好。3D 上的紅色高壓線和黑色回路線，會跟著你選的接點移動。'}</p>
     <button class="btn" id="tHpTut2">不確定怎麼做？看 Hi-Pot 逐步教學</button></div>`;
 }
@@ -5562,7 +6467,7 @@ function testReportHTML() {
     }).join('<br>')}</div>` : '';
   const score = F ? `<dl class="readouts"><div><dt>用掉時數</dt><dd>${fh(S.used)} / ${smp.budget} h</dd></div><div><dt>診斷得分</dt><dd>${F.diag}</dd></div><div><dt>剩餘時數加分</dt><dd>+${F.timeBonus}</dd></div><div><dt>總分</dt><dd class="warn">${S.score}</dd></div></dl>` : '';
   return `<div class="ih"><span class="pill" style="background:#5aa9ff">${F ? '時程挑戰結算' : '測試報告'}</span><button class="x" id="infoClose" aria-label="關閉">×</button></div>
-    <div><h2>${smp.n}</h2><p class="en">4.4 kW / 52 V PSU · DVT test report</p></div>
+    <div><h2>${smp.n}</h2><p class="en">${TE_SET.en} · DVT test report</p></div>
     ${score}${ans}
     <table class="rtable"><thead><tr><th>類別</th><th></th><th>已測</th><th>結果</th></tr></thead><tbody>${cats}</tbody></table>
     ${fails.length ? `<div><p class="chain-t">FAIL 清單</p><table class="rtable"><tbody>${fails.map(it => `<tr><td class="mono"><button class="linkb" data-test="${it.id}">${it.id}</button></td><td>${it.en}</td><td class="mono badc">${S.res[it.id].s}</td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -5572,8 +6477,8 @@ function testReportHTML() {
 function fixInfoHTML(id) {
   const d = FIX[id];
   const ac = d.kind && tst.sel ? teAcFor(tst.sel) : null;
-  const now = ac ? (id === 'fx_acA' ? [ac[0]] : id === 'fx_acB' ? [ac[1]] : null) : null;
-  return `<div class="ih"><span class="pill" style="background:${d.kind ? '#5ad1ff' : '#ffb547'}">${d.kind ? 'AC 側儀器' : '測試治具板'}</span><button class="x" id="infoClose" aria-label="關閉">×</button></div>
+  const si = TE_SET.screenOf[id], now = ac && si != null && ac[si] ? [ac[si]] : null;
+  return `<div class="ih"><span class="pill" style="background:${d.kind ? '#5ad1ff' : '#ffb547'}">${d.kind ? TE_SET.instPill : '測試治具板'}</span><button class="x" id="infoClose" aria-label="關閉">×</button></div>
     <div><h2>${d.name}</h2><p class="en">${d.en}</p></div>
     ${now ? `<p class="note">目前測項 <b>${tst.sel}</b> 的設定：${now[0][2] === 'off' ? '輸出關閉' : `${now[0][0]}，${now[0][1]}，${now[0][3]}`}</p>` : ''}
     <p class="desc">${d.desc}</p>
@@ -5584,12 +6489,13 @@ function fixInfoHTML(id) {
 }
 function fixOverviewHTML() {
   // shown in the left panel so the whole bench stays visible on the right
+  const ov = TE_SET.overview;
   return `<button class="btn" id="tBack">◀ 回到測項清單</button>
-    <div><h3>PSU 測試台架</h3><p class="lead">AC Sources · Power Analyzer · Test Fixture / Load Board</p></div>
-    <p class="lead">PSU 前面接兩台可程控 AC 電源（Feed A / B）和功率分析儀，電源線經過量測分接盒再插進 PSU。治具板接在 PSU 尾端，代替機櫃的匯流排和背板：PSU 的銅夾夾住治具的插刀，訊號針腳插進訊號插座。治具把大電流導到電子負載，同時提供正確的量測點（Kelvin 電壓、漣波 BNC、參考分流器）和測試用的開關（PS_ON、短路、電容組、外部匯流排）。</p>
+    <div><h3>PSU 測試台架</h3><p class="lead">${ov.sub}</p></div>
+    <p class="lead">${ov.lead}</p>
     <div class="tipbox"><b>為什麼要治具</b>同一台 PSU，量測點接錯就會量出假的 FAIL。治具把每個量測點固定下來，不同 TE、不同天量到的結果才能比較。</div>
-    ${[['AC 側儀器（PSU 前方）', FIX_DEFS.filter(d => d.kind)], ['輸出側治具板（PSU 後方）', FIX_DEFS.filter(d => !d.kind)]].map(([t, list]) => `<div><p class="chain-t">${t}</p><ul class="tlist">${list.map(d => `<li><button data-fix="${d.id}"><span class="tid">${d.tests.length} 項</span><span><b>${d.name}</b><small>${d.en}</small></span></button></li>`).join('')}</ul></div>`).join('')}
-    <p class="note">選任何測項時，AC 電源和功率分析儀的螢幕會顯示那個測項的設定（電壓、頻率、斷電相位、程序）。</p>`;
+    ${ov.groups.map(([t, f]) => [t, FIX_DEFS.filter(f)]).map(([t, list]) => `<div><p class="chain-t">${t}</p><ul class="tlist">${list.map(d => `<li><button data-fix="${d.id}"><span class="tid">${d.tests.length} 項</span><span><b>${d.name}</b><small>${d.en}</small></span></button></li>`).join('')}</ul></div>`).join('')}
+    <p class="note">${ov.note}</p>`;
 }
 function renderTestInfo() {
   if (mode !== 'test') return;
@@ -5616,7 +6522,7 @@ info.addEventListener('click', e => {
     case 'tFix': teFix(b.dataset.d.split(',')); break;
     case 'tPrev': case 'tNext': { const i = TE.items.findIndex(it => it.id === tst.sel), d = b.id === 'tNext' ? 1 : -1; teSelect(TE.items[(i + d + TE.items.length) % TE.items.length].id); break; }
     case 'tDl': {
-      const filename = `PSU-4K4-52V_${tst.cur}_report.csv`;
+      const filename = `${TE_SET.file}_${tst.cur}_report.csv`;
       if (teDownloads) teDownloads.save({ filename, data: teCsv() }).then(() => toast('報告已下載'), err => toast(err && err.code === 'declined' ? '已取消下載' : '這裡不能下載，請改用「複製 CSV」'));
       else if (window.claude) toast('這裡不能下載，請改用「複製 CSV」');
       else try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([teCsv()], { type: 'text/csv' })); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); } catch (err) { toast('這個環境不能下載，請改用「複製 CSV」'); }
@@ -5731,7 +6637,7 @@ function tePlotSpec(g, w, h, P, prog) {
   g.fillStyle = RED; g.fillText('Class A QP 限值', w - R - 110, Y(lim(f1)) - 5);
   const n = Math.round(N * prog);
   g.strokeStyle = '#ffd166'; g.lineWidth = 1.1; g.beginPath(); for (let i = 0; i <= n; i++) i ? g.lineTo(X(fs[i]), Y(lv[i])) : g.moveTo(X(fs[i]), Y(lv[i])); g.stroke();
-  if (prog >= 1) { const x = X(fs[wi]), y = Y(lv[wi]); g.fillStyle = P.margin >= 3 ? '#3ddc84' : '#ff4d5e'; g.beginPath(); g.arc(x, y, 4, 0, TAU); g.fill(); g.fillText(P.margin >= 0 ? `餘裕 ${fx(P.margin)} dB` : `超標 ${fx(-P.margin)} dB`, Math.min(x + 8, w - 110), y - 6); }
+  if (prog >= 1) { const x = X(fs[wi]), y = Y(lv[wi]); g.fillStyle = P.margin >= (P.need ?? 3) ? '#3ddc84' : '#ff4d5e'; g.beginPath(); g.arc(x, y, 4, 0, TAU); g.fill(); g.fillText(P.margin >= 0 ? `餘裕 ${fx(P.margin)} dB` : `超標 ${fx(-P.margin)} dB`, Math.min(x + 8, w - 110), y - 6); }
 }
 function tePlotText(g, w, h, P, prog) {
   const n = Math.ceil(prog * P.rows.length), lh = Math.min(24, (h - 12) / P.rows.length);
@@ -5800,7 +6706,7 @@ $('#tQuality').onclick = () => {
   quality = quality === 'high' ? 'std' : 'high';
   try { localStorage.setItem('psu_quality', quality); } catch (e) {}
   applyQuality();
-  if (quality === 'high') fetchGlb('bench');
+  if (quality === 'high' && M.tests) fetchGlb(TE_SETS[M.tests].bench);
   if (M.glb) loadModel(M.key); else updateQualityBtn();
   toast(quality === 'std' ? '畫質：標準（內建簡化模型，較省效能）' : M.glb ? '畫質：高（Blender 製作的高細節模型）' : '這個機種還沒有高細節模型');
 };
@@ -5848,7 +6754,7 @@ function setMode(m) {
     teInit(); explodeT = 0; setPressed('#tExplode', false);
     tst.view = 'item';
     teSelect(tst.sel || (teList()[0] || TE.items[0]).id, false);
-    const T = new THREE.Vector3(1.5, 1.2, -0.5); // AC sources in front of the PSU, fixture board behind its output end
+    const T = new THREE.Vector3(...TE_SET.view); // the bench around the PSU: sources, fixture board, instruments
     flyTo(homePos().sub(HOME_T).multiplyScalar(1.5).add(T), T);
   }
   else renderPanel();
@@ -6285,7 +7191,7 @@ const initKey = MODELS[location.hash.slice(1)] ? location.hash.slice(1) : 'crps1
 window.__psuReady = true;   // the engine is up; what follows may still wait for a model file
 if (wantGlb(MODELS[initKey])) {
   $('#loading').textContent = '載入高品質模型…';
-  await Promise.race([Promise.all([fetchGlb(initKey), MODELS[initKey].tests ? fetchGlb('bench') : null]), new Promise(r => setTimeout(r, 20000))]);
+  await Promise.race([Promise.all([fetchGlb(initKey), MODELS[initKey].tests ? fetchGlb(TE_SETS[MODELS[initKey].tests].bench) : null]), new Promise(r => setTimeout(r, 20000))]);
 }
 loadModel(initKey, { fromIntro: true });
 resize();
@@ -6296,6 +7202,6 @@ $('#loading').hidden = true;
 if (wantGlb(M) && !(M.key in glbDone)) { $('#glbPill').textContent = '載入高品質模型…'; $('#glbPill').hidden = false; }
 requestAnimationFrame(loop);
 for (const k in MODELS) if (wantGlb(MODELS[k])) fetchGlb(k);   // fetch the other high-quality models in the background
-if (quality === 'high') fetchGlb('bench');
-if (/[?&]debug/.test(location.search)) window.__psu = { THREE, renderer, scene, camera, controls, get fixComps() { return fixComps; }, get teHp() { return teHp; }, get fixRoot() { return fixRoot; }, get benchHq() { return benchHq; }, get comps() { return comps; }, get M() { return M; }, get coverGroup() { return coverGroup; }, get fanBlades() { return fanBlades; }, get leds() { return leds; }, get relayLed() { return relayLed; }, get rackLeds() { return rackLeds; }, get rackSlots() { return rackSlots; }, get builtHq() { return builtHq; }, get sim() { return sim; }, setLed, loadModel, setCover: v => setCover(v) };
+if (quality === 'high') for (const k in BENCH_GLB) fetchGlb(k);   // both TE benches in the background
+if (/[?&]debug/.test(location.search)) window.__psu = { THREE, renderer, scene, camera, controls, get fixComps() { return fixComps; }, get teHp() { return teHp; }, get fixRoot() { return fixRoot; }, get benchHq() { return benchHq; }, get comps() { return comps; }, get M() { return M; }, get coverGroup() { return coverGroup; }, get fanBlades() { return fanBlades; }, get leds() { return leds; }, get relayLed() { return relayLed; }, get rackLeds() { return rackLeds; }, get rackSlots() { return rackSlots; }, get builtHq() { return builtHq; }, get sim() { return sim; }, setLed, loadModel, setCover: v => setCover(v), get te() { return { TE_SET, TE_SETS, TE, tst, hpt, TUTS, FIX, TE_DEFECTS, TE_SAMPLES, teSelect, teStartRun, setMode, teS, teMeasure, teGoodCfg, teActive, teCauses, teUpdateAc, renderTestInfo, renderTestPanel: typeof renderTestPanel === "function" ? renderTestPanel : null }; } };
 </script>
