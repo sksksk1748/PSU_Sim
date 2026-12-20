@@ -13,9 +13,11 @@
   --f-body:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
   --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
   color-scheme:dark;
+  --top:76px;   /* bottom of the top bar + gap; resize() measures it, the bar wraps on narrower screens */
 }
 *{box-sizing:border-box}
-html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;overscroll-behavior:none;-webkit-text-size-adjust:100%;touch-action:manipulation}
+#stage{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
@@ -41,7 +43,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #topbar>*{pointer-events:auto}
 .brand{display:flex;flex-direction:column;gap:2px;padding:6px 6px 6px 0;min-width:0}
 .brand h1{margin:0;font:700 19px/1.1 var(--f-display);letter-spacing:.02em;white-space:nowrap}
-.eyebrow{font:500 10px/1.2 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.eyebrow{font:500 10px/1.2 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
 .msel{display:flex;flex-direction:column;gap:2px}
 .msel label{font:500 10px/1 var(--f-mono);letter-spacing:.12em;color:var(--muted);padding-left:2px}
 #modelSel{background:var(--panel);color:var(--fg);border:1px solid #3a4a5e;border-radius:7px;padding:6px 8px;font:600 13px var(--f-body)}
@@ -49,13 +51,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .tabs button{padding:7px 14px;border-radius:7px;color:var(--muted);font-weight:500;white-space:nowrap}
 .tabs button:hover{color:var(--fg)}
 .tabs button.on{background:var(--panel2);color:var(--fg);box-shadow:inset 0 -2px 0 var(--ac)}
-.tools{margin-left:auto;display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding:3px}
+.tools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;padding:3px}
 .tools button{padding:6px 11px;border-radius:7px;border:1px solid var(--line);background:var(--panel);font-size:13px;color:var(--muted);white-space:nowrap}
 .tools button:hover{color:var(--fg);border-color:#3a4a5e}
 .tools button[aria-pressed="true"]{color:var(--fg);border-color:var(--ac);background:rgba(255,181,71,.12)}
 
 /* left panel */
-#panel{position:absolute;left:16px;top:76px;bottom:16px;width:300px;display:flex;flex-direction:column;z-index:4;overflow:hidden}
+#panel{position:absolute;left:16px;top:var(--top);bottom:16px;width:300px;display:flex;flex-direction:column;z-index:4;overflow:hidden}
 #panelBody{overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;min-height:0}
 .sheet-handle{display:none}
 #panel h3{margin:0;font:700 17px/1.2 var(--f-display);letter-spacing:.02em;text-wrap:balance}
@@ -163,8 +165,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .big{font:700 40px/1 var(--f-display);color:var(--ac)}
 
 /* right info card */
-#info{position:absolute;right:16px;top:76px;width:350px;max-height:calc(100% - 92px);overflow-y:auto;padding:16px 18px;z-index:6;display:flex;flex-direction:column;gap:12px}
-body.has-scope #info{max-height:calc(100% - 92px - 250px)}
+#info{position:absolute;right:16px;top:var(--top);width:350px;max-height:calc(100% - var(--top) - 16px);overflow-y:auto;padding:16px 18px;z-index:6;display:flex;flex-direction:column;gap:12px}
+body.has-scope #info{max-height:calc(100% - var(--top) - 16px - 250px)}
 .ih{display:flex;justify-content:space-between;align-items:center}
 .pill{font:600 11px/1 var(--f-mono);letter-spacing:.06em;padding:5px 8px;border-radius:4px;color:#0c1117}
 .x{width:28px;height:28px;border-radius:6px;color:var(--muted);font-size:18px;line-height:1}
@@ -198,12 +200,13 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 #scopeNote{margin:0;font-size:12px;line-height:1.55;color:var(--muted)}
 
 #tip{position:absolute;z-index:8;pointer-events:none;background:rgba(8,12,17,.92);border:1px solid var(--line);border-radius:6px;padding:5px 9px;font-size:12px;display:flex;gap:6px;align-items:center;white-space:nowrap}
-#toast{position:absolute;left:50%;top:84px;transform:translateX(-50%);z-index:9;padding:9px 16px;border-radius:8px;background:#1d2a38;border:1px solid #3a4c62;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:calc(100% - 32px);text-align:center}
+#toast{position:absolute;left:50%;top:calc(var(--top) + 8px);transform:translateX(-50%);z-index:9;padding:9px 16px;border-radius:8px;background:#1d2a38;border:1px solid #3a4c62;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:calc(100% - 32px);text-align:center}
 
 #intro{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(12,17,23,.35),rgba(12,17,23,.9));padding:16px;overflow-y:auto}
 .intro-card{max-width:780px;width:100%;padding:26px 26px 20px;display:flex;flex-direction:column;gap:14px}
 .intro-card h2{margin:0;font:700 30px/1.15 var(--f-display);text-wrap:balance}
 .intro-card p{margin:0;line-height:1.75;color:#c6d1dc}
+.keys.touch{display:none}
 .keys{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13px;color:var(--muted)}
 .keys kbd{font:600 11px var(--f-mono);background:#1d2733;border:1px solid #33435a;border-bottom-width:2px;border-radius:4px;padding:2px 6px;margin-right:6px;color:var(--fg)}
 .intro-card .fine{font-size:11.5px;color:#76879a;line-height:1.6}
@@ -269,7 +272,21 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 .plbl{font:600 10.5px/1.2 var(--f-mono);color:#ffd28a;background:rgba(8,12,17,.9);border:1px solid #ffb547;border-radius:3px;padding:3px 7px;white-space:nowrap;pointer-events:none;display:flex;align-items:center;gap:5px}
 .plbl i{width:6px;height:6px;border-radius:50%;background:#ffb547;box-shadow:0 0 6px #ffb547}
 
-@media (min-width:821px) and (max-width:1180px){ .brand .eyebrow{display:none} .tools button{padding:6px 8px;font-size:12px} }
+@media (min-width:821px) and (max-width:1500px){
+  #topbar{flex-wrap:wrap;row-gap:6px;gap:8px}
+  .brand .eyebrow,.msel label{display:none}
+  .brand h1{font-size:16px}
+  #modelSel{max-width:210px}
+  .tabs button{padding:7px 10px}
+  .tools button{padding:6px 8px;font-size:12px}
+}
+@media (min-width:821px) and (max-width:1240px){ .brand{display:none} }
+/* touch screens: bigger hit areas */
+@media (hover:none) and (pointer:coarse){
+  .tools button{min-height:36px}
+  .tabs button{min-height:36px}
+  .keys.mouse{display:none} .keys.touch{display:grid}
+}
 @media (max-width:820px){
   #topbar{flex-wrap:wrap;gap:6px;top:8px;left:8px;right:8px}
   .brand{padding:0 4px}
@@ -278,14 +295,14 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
   #modelSel{padding:4px 6px;font-size:12px}
   .tabs{order:3;width:100%}
   .tabs button{flex:1;padding:7px 4px;font-size:13px}
-  .tools{order:4;width:100%;margin-left:0}
+  .tools{order:4;width:100%;margin-left:0;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start}
   .tools button{padding:5px 8px;font-size:12px}
   #panel{left:0;right:0;bottom:0;top:auto;width:auto;max-height:46%;border-radius:12px 12px 0 0}
   #panel.collapsed #panelBody{display:none}
   .sheet-handle{display:block;padding:10px;font:600 13px var(--f-display);letter-spacing:.04em;border-bottom:1px solid var(--line);color:var(--muted)}
   #info{left:0;right:0;bottom:0;top:auto;width:auto;max-height:58%;border-radius:12px 12px 0 0}
   body.has-scope #info{max-height:48%}
-  #scope{left:8px;right:8px;width:auto;top:150px;bottom:auto;padding:8px}
+  #scope{left:8px;right:8px;width:auto;top:var(--top);bottom:auto;padding:8px}
   #scopeCanvas{height:110px}
   #scopeNote{display:none}
   #toast{top:auto;bottom:70px}
@@ -296,7 +313,7 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
 @media (min-width:821px) and (max-height:780px){
   #scopeCanvas{height:118px}
   #scopeNote{display:none}
-  body.has-scope #info{max-height:calc(100% - 92px - 190px)}
+  body.has-scope #info{max-height:calc(100% - var(--top) - 16px - 190px)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -364,7 +381,13 @@ body.has-scope #info{max-height:calc(100% - 92px - 250px)}
         <button data-pick="rack"><b>52 V 機櫃 Rack</b><i class="hqtag">Blender 高細節模型</i><span>把 52 V PSU 和 BBU 裝進機櫃：電源架 6 台 PSU（N+1）、BBU 架、背面的垂直 52 V 匯流排和 14 台伺服器。</span>
           <span class="flowline"><b style="background:#ffb547">三相 A/B</b>→<b style="background:#ff6b3d">PSU×6</b>→<b style="background:#2fd4b5">52 V 匯流排</b>→<b style="background:#5aa9ff">12 V</b>→<b style="background:#ff8fb1">CPU</b></span></button>
       </div>
-      <ul class="keys">
+      <ul class="keys touch">
+        <li><kbd>單指拖曳</kbd>旋轉</li>
+        <li><kbd>雙指拖曳</kbd>平移</li>
+        <li><kbd>雙指捏合</kbd>縮放</li>
+        <li><kbd>點一下</kbd>查看零件</li>
+      </ul>
+      <ul class="keys mouse">
         <li><kbd>左鍵拖曳</kbd>旋轉</li>
         <li><kbd>右鍵拖曳</kbd>平移</li>
         <li><kbd>滾輪</kbd>縮放</li>
@@ -430,7 +453,9 @@ try {
   $('#loading').textContent = '這個瀏覽器無法啟用 WebGL，3D 模型無法顯示。';
   throw e;
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches;   // phones and tablets
+let pixelRatio = Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2);
+renderer.setPixelRatio(pixelRatio);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -569,11 +594,11 @@ function updateQualityBtn() {
   // the start screen's model cards say the same about their high-detail model
   document.querySelectorAll('[data-pick] .hqtag').forEach(tag => {
     const k = tag.parentElement.dataset.pick;
-    tag.textContent = 'Blender 高細節模型' + (quality !== 'high' ? '（畫質：標準）' : glbDone[k] ? ' · 已載入' : k in glbDone ? ' · 載入失敗' : ' · 下載中');
+    tag.textContent = 'Blender 高細節模型' + (quality !== 'high' ? '（畫質：標準）' : glbDone[k] ? ' · 已載入' : k in glbDone ? ' · 載入失敗' : glbReq[k] ? ' · 下載中' : ' · 開啟時下載');
   });
 }
 function applyQuality() {
-  const s = quality === 'high' ? 4096 : 2048;
+  const s = quality === 'high' && !TOUCH ? 4096 : 2048;
   if (key.shadow.mapSize.x !== s) { key.shadow.mapSize.set(s, s); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } }
 }
 applyQuality();
@@ -6785,6 +6810,8 @@ function loadModel(key, { fromIntro = false } = {}) {
   resetSim();
   $('#testTab').hidden = !M.tests;
   $('.tabs [data-mode="fw"]').hidden = !M.fw;
+  if (M.tests && wantGlb(M)) fetchGlb(TE_SETS[M.tests].bench);   // swapped in when it arrives
+  perf.skipUntil = performance.now() + 4000;
   setMode(fromIntro || (mode === 'test' && !M.tests) || (mode === 'fw' && !M.fw) ? 'explore' : mode);
 }
 $('#modelSel').onchange = e => { loadModel(e.target.value); toast(`已切換到 ${$('#modelSel').selectedOptions[0].textContent}`); };
@@ -6917,11 +6944,21 @@ function pick(ev) {
   return null;
 }
 let downAt = null;
-renderer.domElement.addEventListener('pointerdown', e => { downAt = { x: e.clientX, y: e.clientY }; });
+const downPtrs = new Set();
+renderer.domElement.addEventListener('pointerdown', e => {
+  downPtrs.add(e.pointerId);
+  downAt = downPtrs.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null;
+  // a finger swipe is longer than a mouse drag: turn the model slower for touch
+  controls.rotateSpeed = e.pointerType === 'touch' ? 0.6 : 1;
+});
+const ptrGone = e => { downPtrs.delete(e.pointerId); };
+renderer.domElement.addEventListener('pointercancel', e => { ptrGone(e); downAt = null; });
 renderer.domElement.addEventListener('pointerup', e => {
-  if (!downAt) return;
-  const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y); downAt = null;
-  if (moved > 6) return;
+  ptrGone(e);
+  if (!downAt || downAt.id !== e.pointerId) return;
+  const touch = e.pointerType !== 'mouse';
+  const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y), held = performance.now() - downAt.t; downAt = null;
+  if (moved > (touch ? 12 : 6) || (touch && held > 600)) return;
   const id = pick(e);
   if (mode === 'quiz') { if (id) answerQuiz(id); return; }
   if (mode === 'test') { if (id) teClickPart(id); return; }
@@ -6982,6 +7019,8 @@ function applyViewShift(force) {
   camera.updateProjectionMatrix();
 }
 function resize() {
+  const tb = $('#topbar').getBoundingClientRect();
+  document.documentElement.style.setProperty('--top', Math.round(tb.bottom + 12) + 'px');
   const w = stageEl.clientWidth, h = stageEl.clientHeight;
   renderer.setSize(w, h, false); labelRenderer.setSize(w, h);
   camera.aspect = w / h;
@@ -6989,6 +7028,10 @@ function resize() {
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => { resize(); setTimeout(resize, 350); });
+if (window.ResizeObserver) new ResizeObserver(() => resize()).observe($('#topbar'));
+// iOS Safari zooms the whole page on a pinch outside the 3D view, and the fixed layout then sits off screen
+document.addEventListener('gesturestart', e => e.preventDefault());
 
 function updateHighlights() {
   const pulse = 0.5 + 0.5 * Math.sin(time * 5);
@@ -7151,8 +7194,22 @@ function declutter() {
 }
 
 let last = performance.now();
+const perf = { n: 0, t0: performance.now(), low: 0, skipUntil: performance.now() + 4000 };
+function perfTick(now, raw) {
+  if (raw > 0.25 || document.hidden || now < perf.skipUntil) { perf.n = 0; perf.t0 = now; return; }   // tab switch, loading
+  perf.n++;
+  if (now - perf.t0 < 2000) return;
+  const fps = perf.n * 1000 / (now - perf.t0); perf.n = 0; perf.t0 = now;
+  perf.low = fps < 40 ? perf.low + 1 : 0;
+  if (perf.low >= 2 && pixelRatio > 1) {
+    pixelRatio = Math.max(1, pixelRatio - 0.25); perf.low = 0;
+    renderer.setPixelRatio(pixelRatio); resize();
+  }
+}
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+  const raw = (now - last) / 1000;
+  const dt = Math.min(0.05, raw); last = now; time += dt;
+  perfTick(now, raw);
   if (camTween) {
     let k = (now - camTween.start) / camTween.dur; if (k >= 1) k = 1;
     const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
@@ -7201,7 +7258,10 @@ $('#loading').hidden = true;
 // still downloading after the wait: say so, and fetchGlb swaps the model in when it arrives
 if (wantGlb(M) && !(M.key in glbDone)) { $('#glbPill').textContent = '載入高品質模型…'; $('#glbPill').hidden = false; }
 requestAnimationFrame(loop);
-for (const k in MODELS) if (wantGlb(MODELS[k])) fetchGlb(k);   // fetch the other high-quality models in the background
-if (quality === 'high') for (const k in BENCH_GLB) fetchGlb(k);   // both TE benches in the background
+// the other high-quality models and both TE benches in the background; phones and tablets get each one when it is opened
+if (!TOUCH) {
+  for (const k in MODELS) if (wantGlb(MODELS[k])) fetchGlb(k);
+  if (quality === 'high') for (const k in BENCH_GLB) fetchGlb(k);
+}
 if (/[?&]debug/.test(location.search)) window.__psu = { THREE, renderer, scene, camera, controls, get fixComps() { return fixComps; }, get teHp() { return teHp; }, get fixRoot() { return fixRoot; }, get benchHq() { return benchHq; }, get comps() { return comps; }, get M() { return M; }, get coverGroup() { return coverGroup; }, get fanBlades() { return fanBlades; }, get leds() { return leds; }, get relayLed() { return relayLed; }, get rackLeds() { return rackLeds; }, get rackSlots() { return rackSlots; }, get builtHq() { return builtHq; }, get sim() { return sim; }, setLed, loadModel, setCover: v => setCover(v), get te() { return { TE_SET, TE_SETS, TE, tst, hpt, TUTS, FIX, TE_DEFECTS, TE_SAMPLES, teSelect, teStartRun, setMode, teS, teMeasure, teGoodCfg, teActive, teCauses, teUpdateAc, renderTestInfo, renderTestPanel: typeof renderTestPanel === "function" ? renderTestPanel : null }; } };
 </script>
