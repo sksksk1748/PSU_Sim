@@ -7263,5 +7263,6 @@ if (!TOUCH) {
   for (const k in MODELS) if (wantGlb(MODELS[k])) fetchGlb(k);
   if (quality === 'high') for (const k in BENCH_GLB) fetchGlb(k);
 }
+updateQualityBtn();   // the start-screen cards say which models are downloading
 if (/[?&]debug/.test(location.search)) window.__psu = { THREE, renderer, scene, camera, controls, get fixComps() { return fixComps; }, get teHp() { return teHp; }, get fixRoot() { return fixRoot; }, get benchHq() { return benchHq; }, get comps() { return comps; }, get M() { return M; }, get coverGroup() { return coverGroup; }, get fanBlades() { return fanBlades; }, get leds() { return leds; }, get relayLed() { return relayLed; }, get rackLeds() { return rackLeds; }, get rackSlots() { return rackSlots; }, get builtHq() { return builtHq; }, get sim() { return sim; }, setLed, loadModel, setCover: v => setCover(v), get te() { return { TE_SET, TE_SETS, TE, tst, hpt, TUTS, FIX, TE_DEFECTS, TE_SAMPLES, teSelect, teStartRun, setMode, teS, teMeasure, teGoodCfg, teActive, teCauses, teUpdateAc, renderTestInfo, renderTestPanel: typeof renderTestPanel === "function" ? renderTestPanel : null }; } };
 </script>
