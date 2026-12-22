@@ -52,6 +52,7 @@
 | 名稱 | 用途 |
 |---|---|
 | `part__<id>`（empty） | 一個可點選的零件，`<id>` 要和 `index.html` 裡的零件 id 一樣，例如 `part__bulk` |
+| `var__pmbus`、`var__can`（empty，在 `part__comm` 底下） | 3 kW 12 V 的 PMBus 版和 CAN bus 版通訊電路，網頁一次只顯示其中一組。兩組在電路板上的位置重疊，編輯時可以先隱藏一組，匯出前兩組都要顯示，否則隱藏的那組不會被匯出 |
 | `cover`（empty） | 上蓋，掀蓋和透明動畫 |
 | `fanblades`（empty，原點在轉軸） | 風扇轉子，繞 X 軸旋轉；800 V DC 機種有兩顆風扇，第二顆的轉子叫 `fanblades_2` |
 | `led__0`、`led__1`、`led__2` | 前面板 LED（AC A、AC B、DC OK；800 V DC 機種只有 `led__0` 藍燈：50 V 輸出，`led__1` 琥珀燈：故障或沒有輸出） |

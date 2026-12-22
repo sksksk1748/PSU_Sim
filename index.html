@@ -120,6 +120,20 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .cmp .k{color:var(--muted)}
 .cmp .v{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
 .cmp .now{color:var(--lv)}
+.busbox .scn{margin:6px 0 4px}
+.bcmp{background:#0f161e;border:1px solid var(--line);border-radius:8px;padding:2px 10px 4px;margin-top:8px}
+.bcmp summary{cursor:pointer;font:600 12px var(--f-mono);letter-spacing:.04em;color:var(--fg);padding:7px 0;list-style-position:inside}
+.bcr{border-top:1px solid var(--line);padding:7px 4px;font-size:12px;border-radius:4px}
+.bcr b{display:flex;justify-content:space-between;gap:8px;font-weight:600;margin-bottom:3px}
+.bcr b i{font-style:normal;font-weight:500;font-size:10.5px;color:var(--ctl);border-bottom:1px dotted var(--ctl);white-space:nowrap}
+.bcr.hl{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.bcr.hl:hover,.bcr.on{background:rgba(90,169,255,.14)}
+.bcr p{margin:2px 0;color:var(--muted);display:grid;grid-template-columns:50px 1fr;gap:6px;line-height:1.45}
+.bcr p em{font:600 10.5px var(--f-mono);font-style:normal;padding-top:1px}
+.bcr p.now{color:var(--fg)}
+.bcr p.now em{color:var(--lv)}
+.vnote{font-size:12px;color:var(--muted);margin:2px 0 0}
+.vnote button{background:none;border:0;padding:0;color:var(--ctl);font:inherit;border-bottom:1px dotted var(--ctl);cursor:pointer}
 #log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;font-size:12px;line-height:1.5}
 #log li{display:grid;grid-template-columns:62px 1fr;gap:6px;color:var(--muted)}
 #log li:first-child{color:var(--fg)}
@@ -373,7 +387,7 @@ body.has-scope #info{max-height:calc(100% - var(--top) - 16px - 250px)}
       <h2>把伺服器電源打開來看</h2>
       <p>選一個機種開始拆解。電源 (PSU) 的電能從輸入端（front panel 的 AC inlet，或 800 V 機種後端的 blind-mate connector）進來，一路轉換到輸出端；BBU 則是 battery 和 52 V busbar 之間雙向流動；rack 把 PSU 和 BBU 裝在一起，看電怎麼送到每台伺服器。每個零件都可以點開來看，也可以隨時在上方切換機種比較差異。</p>
       <div class="pick">
-        <button data-pick="crps12"><b>3 kW · 12 V</b><i class="hqtag">Blender 高細節模型</i><span>1U CRPS 外形，雙 AC 輸入、內建 ATS，gold fingers 輸出 12 V。</span>
+        <button data-pick="crps12"><b>3 kW · 12 V</b><i class="hqtag">Blender 高細節模型</i><span>1U CRPS 外形，雙 AC 輸入、內建 ATS，gold fingers 輸出 12 V。有 PMBus 版和 CAN bus 版。</span>
           <span class="flowline"><b style="background:#ffb547">AC×2</b>→<b style="background:#ffb547">ATS</b>→<b style="background:#ff8a3d">整流</b>→<b style="background:#ff6b3d">PFC</b>→<b style="background:#b48cff">LLC</b>→<b style="background:#2fd4b5">12 V</b></span></button>
         <button data-pick="dc52"><b>4.4 kW · 52 V</b><i class="hqtag">Blender 高細節模型</i><span>資料中心 48 V 級 rack 用。雙 AC 輸入 + ATS、bridgeless totem-pole PFC、雙相 LLC，輸出接 52 V busbar 與 battery backup。</span>
           <span class="flowline"><b style="background:#ffb547">AC×2</b>→<b style="background:#ffb547">ATS</b>→<b style="background:#ff6b3d">Totem-pole PFC</b>→<b style="background:#b48cff">LLC×2</b>→<b style="background:#2fd4b5">52 V</b>→<b style="background:#5aa9ff">BBU</b></span></button>
@@ -512,6 +526,9 @@ scene.add(rim);
    sticker) and use the same coordinates as the built-in model, so everything else is shared.
    If the file can't be loaded (offline, file://), the built-in model is used. */
 let quality = 'high';
+// the 3 kW 12 V model comes as a PMBus build and a CAN bus build (only the comm circuit and its texts differ)
+let commBus = 'pmbus';
+try { if (localStorage.getItem('psu_commbus') === 'can') commBus = 'can'; } catch (e) {}
 try { if (localStorage.getItem('psu_quality') === 'std') quality = 'std'; } catch (e) {}
 // models/*.glb may be Draco-compressed (GitHub Pages) or not (hosts that block fetches to other sites)
 const gltfLoader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/'));
@@ -796,6 +813,7 @@ function buildHousing(inlets, sticker, opts = {}) {
   put(BOX(29.4, 0.08, 7.5), C.steel, { ...METAL, t: true }, -0.3, 4.34, 0);
   for (const s of [-1, 1]) put(BOX(29.4, 4.4, 0.08), C.steel, { ...METAL, t: true }, -0.3, 2.15, s * 3.79);
   const st = new THREE.Mesh(new THREE.PlaneGeometry(9, 3.7), mat(0xffffff, { map: makeSticker(sticker), r: 0.7, t: true }));
+  st.material.name = 'sticker';
   st.rotation.x = -Math.PI / 2; st.position.set(2, 4.385, 0); coverGroup.add(st);
   G = prevG;
   for (const m of coverGroup.children) if (m.isMesh) m.userData.cover = true;
@@ -856,7 +874,8 @@ const DSC_CORE = 'C28x DSP 或 Arm Cortex-M4F，100–150 MHz；高解析度 PWM
    MODEL A — 3 kW 12 V CRPS with dual input + ATS
    ================================================================ */
 const MODEL_A = {
-  key: 'crps12', glb: 'models/crps12.glb', simKind: 'ats', simTab: 'ATS 模擬', zoneBtn: 'Primary / Secondary',
+  key: 'crps12', glb: 'models/crps12.glb', simKind: 'ats', simTab: 'ATS 模擬', zoneBtn: 'Primary / Secondary', busVariants: true,
+  exploreNote: () => busNoteHTML(),
   legend: [['#ffb547', '交流 AC'], ['#ff8a3d', '脈動直流'], ['#ff4d4d', '400 V 直流'], ['#b48cff', '高頻交流'], ['#2fd4b5', '12 V 低壓直流']],
   eyebrow: 'Server PSU · 3 kW 12 V CRPS 教學模型',
   storeKey: 'psu-lab-visited',
@@ -911,6 +930,17 @@ const MODEL_A = {
         role: 'LLC 頻率控制、SR timing、輸出保護、fan 與 PMBus / CAN 通訊；FW 更新時當 gateway，把封包轉給 primary。', link: 'CAN（直接連到 transceiver）' },
     ],
   },
+  // detail labels that change with the PMBus / CAN build, added to the ones in subs
+  subsV: {
+    pmbus: {
+      comm: [['D30 ESD TVS array（SDA / SCL / SMBAlert#）', 12.6, Y0 + 0.1, -2.2], ['R31–R34 series R（SDA / SCL / A0 / A1）', 12.6, Y0 + 0.07, -1.6], ['C35 / C36 address 腳 filter cap', 12.6, Y0 + 0.07, -1.15]],
+      connector: [['Signal pin 腳：SDA · SCL · SMBAlert# · A0 / A1 · PS_ON# · PWOK…', 15.5, 0.52, -2.3]],
+    },
+    can: {
+      comm: [['U30 CAN transceiver', 12.6, Y0 + 0.13, -2.2], ['L30 common-mode choke', 12.6, Y0 + 0.22, -1.65], ['D30 TVS（CANH / CANL）', 12.6, Y0 + 0.1, -1.33], ['R31 / R32 / C31 split termination 120 Ω', 12.6, Y0 + 0.07, -1.1]],
+      connector: [['Signal pin 腳：CANH · CANL · slot ID · PS_ON# · PWOK…', 15.5, 0.52, -2.3]],
+    },
+  },
   // detail labels: [text, x, y, z] at the sub-part they point to
   subs: {
     ac_inlet: [['Feed A inlet (C20)', -14.2, 3.1, -0.9], ['Feed B inlet (C20)', -14.2, 3.1, -2.6], ['L 火線（棕）', -13.05, 3.15, -0.6], ['N 中性線（藍）', -13.05, 2.95, -2.9], ['PE 接地（黃綠）→ 機殼', -13.15, 0.95, -0.9]],
@@ -931,9 +961,9 @@ const MODEL_A = {
     outcap: [['L3 output inductor', 10.0, Y0 + 1.3, -2.3], ['C20–C37 固態 polymer cap ×18', 10.6, Y0 + 0.8, 0.85]],
     shunt: [['RS1 shunt（錳銅）', 12.3, Y0 + 0.42, 0.3], ['Current sense 放大器', 12.3, Y0 + 0.08, -0.75]],
     oring: [['Q21–Q24 ORing MOSFET', 13.4, Y0 + 0.15, 0.0], ['ORing controller', 13.4, Y0 + 0.08, -2.8]],
-    connector: [['GND 寬銅片（最長，先接觸）', 15.3, 0.52, -0.65], ['+12 V 寬銅片 ×2', 15.4, 0.52, 0.78], ['GND 寬銅片（最長）', 15.3, 0.52, 2.2], ['Signal pin 腳：PMBus · CAN · PS_ON# · PWOK…', 15.5, 0.52, -2.3], ['PRESENT#（最短，最後接觸）', 15.65, 0.52, -2.0]],
+    connector: [['GND 寬銅片（最長，先接觸）', 15.3, 0.52, -0.65], ['+12 V 寬銅片 ×2', 15.4, 0.52, 0.78], ['GND 寬銅片（最長）', 15.3, 0.52, 2.2], ['PRESENT#（最短，最後接觸）', 15.65, 0.52, -2.0]],
     dsp_pri: [['Primary DSP（firmware 2）', 0.5, Y0 + 1.45, 2.77], ['控制子卡', 1.5, Y0 + 1.8, 2.65]],
-    dsp_sec: [['Secondary DSP（firmware 3）', 10.6, Y0 + 1.3, -3.13], ['EEPROM（故障紀錄）', 11.55, Y0 + 1.2, -3.13], ['CAN transceiver', 12.6, Y0 + 0.1, -2.2]],
+    dsp_sec: [['Secondary DSP（firmware 3）', 10.6, Y0 + 1.3, -3.13], ['EEPROM（故障紀錄）', 11.55, Y0 + 1.2, -3.13]],
     fan: [['40 mm fan · 前方進風', -14.5, 3.85, 1.7], ['扇葉 / 馬達', -15.0, 2.15, 1.7]],
     pcb: [['Isolation 帶（白色虛線）', 6.0, 0.51, 3.3], ['Safety 開槽 (slot)', 6.0, 0.51, -2.0], ['Primary · 高壓區', 2.2, 0.51, 3.0], ['Secondary · 低壓區', 9.8, 0.51, -3.0]],
     housing: [['Handle', -16.05, 3.2, 3.15], ['綠色卸除 latch', -15.35, 0.5, -3.1], ['狀態 LED：AC A · AC B · DC OK', -15.15, 3.75, -1.75], ['Front panel 進風孔', -15.1, 3.7, 1.7]],
@@ -1004,7 +1034,7 @@ const MODEL_A = {
      specs:[['輸出 ripple','< 120 mVp-p（常見規範）'],['電容','固態高分子 + MLCC'],['Transient response','負載跳變時電壓偏差在規範內（例 ±5%）']],
      tip:'AI 伺服器的負載會在微秒內大幅變動，output cap 和控制迴路的 transient response 比以前更重要。' },
    { id:'shunt', zone:'secondary', name:'Current-sense Shunt', zh:'電流感測電阻', en:'Current Sense Shunt', stage:9, explode:[0,2.5,0],
-     desc:'微歐姆等級的合金 shunt。電流流過時產生極小的壓降，放大後給 controller 使用：OCP (OCP)、多台 PSU 之間的 current sharing (current sharing)，以及 PMBus 回報輸出功率。',
+     desc:'微歐姆等級的合金 shunt。電流流過時產生極小的壓降，放大後給 controller 使用：OCP (OCP)、多台 PSU 之間的 current sharing (current sharing)，以及回報給系統的輸出功率（PMBus 或 CAN）。',
      specs:[['阻值','約 0.1–0.5 mΩ'],['材料','錳銅等低溫度係數合金'],['用途','OCP、current sharing (ISHARE)、功率量測']],
      tip:'Current sharing 讓每台 PSU 各分擔差不多的電流，避免其中一台長期 full load、提早老化。' },
    { id:'oring', zone:'secondary', name:'ORing MOSFET', en:'ORing MOSFET (Ideal Diode)', stage:9, explode:[0,2.5,0],
@@ -1012,17 +1042,40 @@ const MODEL_A = {
      specs:[['功能','防 reverse current、hot-swap isolation'],['關斷速度','微秒等級'],['控制','ORing controller 偵測逆向電流']],
      tip:'如果用一般 diode 做 ORing，246 A × 0.4 V ≈ 100 W 的損耗會全部變成熱。' },
    { id:'connector', zone:'secondary', name:'Gold-finger Output Connector', zh:'金手指輸出連接器', en:'Card-edge Output Connector (Gold Fingers)', stage:9, explode:[2.5,0,0],
-     desc:'直接插進伺服器的電源背板 (PDB)。寬的鍍金銅片傳 12 V 與 GND 的大電流；細的 pin 傳訊號：PMBus (SCL / SDA)、PS_ON#、PWOK、SMBAlert#、PRESENT#、ISHARE、12 Vsb 等。Pin 長短不同，確保 hot-swap 時的接觸順序正確。',
-     specs:[['電源接點','12 V / GND 寬銅片'],['訊號','PMBus、PS_ON#、PWOK、PRESENT#…'],['接觸順序','GND 最長、最先接觸；PRESENT# 最短、最後接觸']],
+     desc:'', specs:[],
+     v: {
+       pmbus: { desc:'直接插進伺服器的電源背板 (PDB)。寬的鍍金銅片傳 12 V 與 GND 的大電流；細的 pin 傳訊號：PMBus (SCL / SDA)、SMBAlert#、A0 / A1 address、PS_ON#、PWOK、PRESENT#、ISHARE、12 Vsb 等。Pin 長短不同，確保 hot-swap 時的接觸順序正確。',
+         specs:[['電源接點','12 V / GND 寬銅片'],['訊號','SDA、SCL、SMBAlert#、A0 / A1、PS_ON#、PWOK、PRESENT#…'],['接觸順序','GND 最長、最先接觸；PRESENT# 最短、最後接觸']] },
+       can: { desc:'直接插進電源背板 (PDB)。寬的鍍金銅片傳 12 V 與 GND 的大電流；細的 pin 傳訊號：CANH / CANL 差動對、slot ID、PS_ON#、PWOK、PRESENT#、ISHARE、12 Vsb 等。這台的 CAN 版沿用同一個 gold-finger 外形，把 PMBus 版的 SDA / SCL / SMBAlert# 那幾支 pin 改成 CANH / CANL（實際 pin 定義依各家規格）。Pin 長短不同，確保 hot-swap 時的接觸順序正確。',
+         specs:[['電源接點','12 V / GND 寬銅片'],['訊號','CANH、CANL、slot ID、PS_ON#、PWOK、PRESENT#…'],['接觸順序','GND 最長、最先接觸；PRESENT# 最短、最後接觸']] },
+     },
      tip:'仔細看 gold fingers 的長短：最短的 PRESENT# 最後接上、最先斷開，系統就能在電源接點分開之前知道 PSU 要被拔走了。' },
    { id:'dsp_pri', zone:'control', name:'Primary DSP', zh:'一次側 DSP', en:'Primary-side Digital Controller', stage:4, explode:[0,5,0],
      desc:'負責 primary 的即時控制：PFC 的電流迴路與電壓迴路、AC 輸入量測、ATS 切換判斷、inrush relay 控制、Bulk 電壓監測。數位控制可以依負載切換 PFC 相數，提升 light load 效率。',
      specs:[['控制對象','PFC、ATS、inrush relay'],['量測','Vin、Iin、Vbulk、輸入功率'],['通訊','經 digital isolator 和 secondary 交換資料']],
-     tip:'Primary DSP 量得到真正的輸入功率，PMBus 回報的輸入功率 (READ_PIN) 就是從這裡來的。' },
-   { id:'dsp_sec', zone:'control', name:'Secondary DSP', zh:'二次側 DSP', en:'Secondary-side DSP / PMBus Controller', stage:9, explode:[0,5,0],
-     desc:'負責 LLC 頻率控制、SR timing、輸出電壓調節與保護（OVP / OCP / OTP），控制 fan 轉速，並透過 PMBus 和伺服器 BMC 溝通：回報電壓、電流、功率、溫度、fan 轉速與故障紀錄 (black box)，也能線上更新 firmware。',
-     specs:[['介面','PMBus / I²C'],['保護','OVP、UVP、OCP、OTP、fan 失效'],['常見 command','READ_VOUT、READ_IOUT、READ_TEMPERATURE_1']],
-     tip:'Secondary 和伺服器在同一側（SELV 安全低電壓），所以 PMBus 可以直接接過去，不需要再 isolation。' },
+     tip:'Primary DSP 量得到真正的輸入功率。PSU 回報的輸入功率（PMBus 的 READ_PIN，或 CAN 版的遙測 message）就是從這裡來的。' },
+   { id:'dsp_sec', zone:'control', name:'Secondary DSP', zh:'二次側 DSP', en:'', stage:9, explode:[0,5,0], desc:'', specs:[], tip:'',
+     v: {
+       pmbus: { en:'Secondary-side DSP / PMBus Controller',
+         desc:'負責 LLC 頻率控制、SR timing、輸出電壓調節與保護（OVP / OCP / OTP），控制 fan 轉速，並透過 PMBus 和伺服器 BMC 溝通：回報電壓、電流、功率、溫度、fan 轉速與故障紀錄 (black box)，也能線上更新 firmware。',
+         specs:[['介面','PMBus / I²C（DSP 內建的 I²C / SMBus 週邊）'],['保護','OVP、UVP、OCP、OTP、fan 失效'],['常見 command','READ_VOUT、READ_IOUT、READ_TEMPERATURE_1']],
+         tip:'Secondary 和伺服器在同一側（SELV 安全低電壓），所以 PMBus 可以直接接過去，不需要再 isolation，也不需要 transceiver。' },
+       can: { en:'Secondary-side DSP / CAN Controller',
+         desc:'負責 LLC 頻率控制、SR timing、輸出電壓調節與保護（OVP / OCP / OTP），控制 fan 轉速，並用內建的 FDCAN 週邊經 CAN transceiver 和 host（power shelf controller 或 BMC）溝通：回報電壓、電流、功率、溫度、fan 轉速與故障紀錄 (black box)，也能線上更新 firmware。',
+         specs:[['介面','CAN 2.0B / CAN FD（DSP 內建的 FDCAN 週邊）'],['保護','OVP、UVP、OCP、OTP、fan 失效'],['常見 message','狀態廣播、遙測（Vout、Iout、溫度）、fault frame']],
+         tip:'DSP 只輸出 TXD / RXD 邏輯訊號，要經 CAN transceiver 才變成 CANH / CANL。Secondary 和 host 在同一側（SELV），所以用一般 transceiver 就好，不需要 isolated transceiver。' },
+     } },
+   { id:'comm', zone:'control', name:'', zh:'', en:'', stage:9, explode:[1.5,2.5,0], focus:[12.6,0.6,-1.85,6.5], desc:'', specs:[], tip:'',
+     v: {
+       pmbus: { name:'PMBus Interface', zh:'PMBus 介面電路', en:'PMBus / SMBus Interface (ESD, Series R)',
+         desc:'PMBus 版的通訊介面很簡單：secondary DSP 的 I²C 週邊直接把 SDA、SCL 送到 gold fingers，中間只有 series resistor（限流、減少 ringing）和 ESD TVS array（hot-swap 插拔時保護腳位）。SDA / SCL 和 SMBAlert# 都是 open-drain，pull-up resistor 在伺服器背板上，不在 PSU 裡。PSU 的 address 由背板 slot 的 A0 / A1 腳接地或懸空決定。',
+         specs:[['介面','PMBus 1.3 over I²C / SMBus'],['速度','100 / 400 kHz'],['Address','A0 / A1 → 7-bit 0x58–0x5B'],['保護','ESD TVS array、series R']],
+         tip:'這裡沒有 transceiver，也沒有 termination。PMBus 只在背板內短距離走線，所以零件很少；要拉長距離或在 shelf 之間接很多台，就會換成 CAN 這類差動 bus。' },
+       can: { name:'CAN Transceiver', zh:'CAN 收發器與終端', en:'CAN Transceiver, CM Choke & Termination',
+         desc:'CAN bus 版多了一顆 CAN transceiver：secondary DSP 的 FDCAN 週邊只輸出 TXD / RXD 邏輯訊號，transceiver 把它轉成 CANH / CANL 差動訊號送上 bus。旁邊的 common-mode choke 和 TVS 擋雜訊和 ESD；split termination（兩顆 60 Ω 加一顆電容）讓 bus 端點不反射。Termination 只能接在 bus 的兩個端點：有的設計放在 shelf 背板，有的做在 PSU 上，再用開關決定要不要接入。',
+         specs:[['介面','CAN 2.0B / CAN FD'],['速度','500 kbps（CAN FD 資料段 2 Mbps）'],['Termination','120 Ω split（60 Ω + 60 Ω + 4.7 nF）'],['保護','Common-mode choke、TVS']],
+         tip:'Bus 斷電時量 CANH 對 CANL 的電阻：兩端各一顆 120 Ω 並聯，應該是 60 Ω。量到 120 Ω 表示少接一顆 termination，量到 40 Ω 表示多接了一顆。' },
+     } },
    { id:'fan', zone:'mech', name:'Fan', zh:'風扇', en:'40 mm High-speed Fan', stage:null, explode:[-3,0,0],
      desc:'1U 電源空間很小，靠高速 fan 強制散熱，轉速可以超過 20,000 RPM。空氣從 front panel 吸入，流過 heatsink 和磁性元件，從後方排出（也有反向風流的機種，依伺服器風道決定）。',
      specs:[['尺寸','40 × 40 mm 等級'],['轉速','依溫度與負載調整'],['監控','轉速回授 (tach)，失效時 alarm']],
@@ -1043,7 +1096,11 @@ const MODEL_A = {
    { q:'拔掉 AC 後，PSU 還能維持輸出 10 ms 以上。這段時間的能量主要存在哪裡？', a:['bulk'], ex:'Bulk cap 存在約 400 V 上，能量 E = ½CV²。Hold-up time (hold-up time) 是伺服器電源的重要 spec。' },
    { q:'哪個零件用低阻抗 MOSFET 取代 diode，降低 12 V 大電流整流的損耗？', a:['sr'], ex:'Synchronous rectification (SR)：246 A 若流過 0.5 V 壓降的 diode 會損失超過 100 W，換成 mΩ 級 MOSFET 可以大幅降低。' },
    { q:'多台 PSU parallel redundancy (N+1) 時，哪個零件防止其他 PSU 的電流 back-feed 進故障的那台？', a:['oring'], ex:'ORing MOSFET 像 ideal diode：正常時導通，偵測到逆向電流就立即關斷，讓故障 PSU 可以 hot-swap 更換。' },
-   { q:'PSU 的 12 V 大電流和 PMBus 訊號，從哪裡交給伺服器？', a:['connector'], ex:'卡緣 gold fingers 插進伺服器的電源背板 (PDB)。寬銅片走 12 V / GND，細 pin 走 PMBus、PS_ON#、PWOK 等訊號。' },
+   { q:'PSU 的 12 V 大電流和通訊訊號（PMBus 或 CAN），從哪裡交給伺服器？', a:['connector'], ex:'卡緣 gold fingers 插進伺服器的電源背板 (PDB)。寬銅片走 12 V / GND，細 pin 走 PMBus（或 CAN）、PS_ON#、PWOK 等訊號。' },
+   { bus:'can', q:'這台是 CAN bus 版。哪個零件把 secondary DSP 的 TXD / RXD 邏輯訊號轉成 CANH / CANL 差動訊號？', a:['comm'], ex:'CAN transceiver 負責邏輯電位和差動 bus 之間的轉換，DSP 本身只有 FDCAN 週邊的 TXD / RXD。旁邊還有 common-mode choke、TVS 和 120 Ω split termination。' },
+   { bus:'can', q:'CAN bus 的兩個端點各要一顆 120 Ω termination。這台 PSU 的 termination 零件在哪裡？', a:['comm'], ex:'Termination 就在 CAN transceiver 旁邊，拆成兩顆 60 Ω 加一顆電容（split termination），順便濾掉 common-mode 雜訊。Bus 斷電時量 CANH–CANL 應該是 60 Ω（兩端各 120 Ω 並聯）。' },
+   { bus:'pmbus', q:'這台是 PMBus 版。SDA / SCL 是從哪顆晶片的 I²C 週邊直接出來的（中間不需要 transceiver）？', a:['dsp_sec'], ex:'Secondary DSP 的 I²C / SMBus 週邊經 series R 和 ESD TVS 直接接到 gold fingers。它和伺服器在同一側（SELV），所以也不需要 isolation。' },
+   { bus:'pmbus', q:'Hot-swap 插拔時，保護 SDA / SCL / SMBAlert# 不被 ESD 打壞的 TVS array 在哪裡？', a:['comm'], ex:'PMBus 介面電路就在 gold fingers 旁邊：ESD TVS array 加上 SDA / SCL 的 series resistor。Pull-up 不在 PSU 裡，而是在伺服器背板上。' },
    { q:'哪個零件負責擋住 PSU 的高頻切換 noise，不讓它傳回電網？', a:['emi'], ex:'EMI filter 由 CM choke、X cap、Y cap 組成，讓產品通過 CISPR 32 / EN 55032 傳導干擾測試。' },
    { q:'冷開機瞬間，bulk cap 幾乎等於短路。哪個零件負責限制這個 inrush current？', a:['inrush'], ex:'NTC thermistor 冷態時阻值較高，先限流；啟動完成後 bypass relay 把它短路，免得一直發熱。' },
    { q:'伺服器關機（PS_ON# 未致能）時，誰還持續提供 12 Vsb 給 BMC？', a:['sb'], ex:'Standby power 是獨立的小型 Flyback 轉換器，只要有 AC 就工作，讓 BMC 能遠端開機和監控。' },
@@ -1088,7 +1145,10 @@ const MODEL_A = {
       { n: 'Vout ripple（AC coupling 放大）', v: '12.2 V，< 120 mVp-p', c: '#2fd4b5', f: (x, p) => 0.4 + 0.07 * tri(x * 6 - p) + 0.025 * nz(x + p * 0.003) },
       { n: 'Iout 輸出電流', v: '246 A', c: '#5ad1ff', f: (x, p) => -0.45 + 0.012 * nz(x * 0.6 + p * 0.001) }] },
   },
-  sticker: { title: 'SERVER POWER SUPPLY', model: 'MODEL: PSU-3K2-ATS   1U CRPS   HOT-SWAP', rows: ['AC INPUT  A/B: 200-240V~  16A  50/60Hz', 'DC OUTPUT: +12.2V ⎓ 246A   +12Vsb ⎓ 3.0A', 'MAX OUTPUT POWER: 3000W'] },
+  get sticker() {
+    return { title: 'SERVER POWER SUPPLY', model: commBus === 'can' ? 'MODEL: PSU-3K2-ATS-C   1U CRPS   HOT-SWAP   CAN 2.0B' : 'MODEL: PSU-3K2-ATS-P   1U CRPS   HOT-SWAP   PMBus 1.3',
+      rows: ['AC INPUT  A/B: 200-240V~  16A  50/60Hz', 'DC OUTPUT: +12.2V ⎓ 246A   +12Vsb ⎓ 3.0A', 'MAX OUTPUT POWER: 3000W'] };
+  },
   pcb: {
     isoX: 6.0, isoLabelZ: 1.15,
     pours: [[-5.4, -3.45, 5.6, 2.3], [6.4, -3.45, 14.6, 3.45], [-14.6, -3.45, -6.1, 0.2]],
@@ -1208,8 +1268,22 @@ const MODEL_A = {
     chip(11.55, -3.17, 0.4, 0.08, 0.3, Y0 + 0.9);
     chip(11.55, -3.17, 0.4, 0.08, 0.3, Y0 + 0.4);
     pbox(1.8, 0.12, 0.2, C.black, 11.0, -3.25, { r: 0.6 });
-    chip(12.6, -2.2, 0.4, 0.5, 0.1); // CAN transceiver
-    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) pbox(0.12, 0.03, 0.05, 0xb8bcc2, 12.6 + s * 0.24, -2.38 + i * 0.12, METAL);
+    begin('comm');
+    const commG = G;
+    for (const b of ['can', 'pmbus']) {
+      const g = new THREE.Group(); g.name = 'var__' + b; g.userData.variant = b; commG.add(g); G = g;
+      if (b === 'can') {
+        chip(12.6, -2.2, 0.4, 0.5, 0.1); // CAN transceiver
+        for (let i = 0; i < 4; i++) for (const s of [-1, 1]) pbox(0.12, 0.03, 0.05, 0xb8bcc2, 12.6 + s * 0.24, -2.38 + i * 0.12, METAL);
+        chip(12.6, -1.65, 0.32, 0.26, 0.2);   // common-mode choke
+        chip(12.6, -1.33, 0.16, 0.2, 0.07);   // TVS
+        for (const x of [12.4, 12.6, 12.8]) pbox(0.16, 0.045, 0.08, x === 12.8 ? 0xa08a5c : C.black, x, -1.1, { r: 0.5 });   // split termination
+      } else {
+        chip(12.6, -2.2, 0.22, 0.28, 0.07);   // ESD TVS array
+        for (const z of [-1.75, -1.45, -1.15]) for (const x of [12.5, 12.7]) pbox(0.16, 0.045, 0.08, z === -1.15 ? 0xa08a5c : C.black, x, z, { r: 0.5 });
+      }
+    }
+    G = commG;
   },
   leds(s, live) {
     const g = 0x2bd66a;
@@ -2562,6 +2636,81 @@ const MODEL_R = {
   },
 };
 const MODELS = { crps12: MODEL_A, dc52: MODEL_B, dc800: MODEL_D, bbu: MODEL_C, rack: MODEL_R };
+
+/* ---------- PMBus / CAN bus builds of the 12 V model ----------
+   Defs with v: { pmbus, can } take the texts of the chosen build; meshes under a var__<bus> node
+   (Blender) or group (built-in model) show only in that build. */
+function applyDefVariants(m = M) {
+  if (m.busVariants) for (const d of m.defs) if (d.v) Object.assign(d, d.v[commBus]);
+}
+applyDefVariants(MODEL_A);
+const lblHTML = d => `<i style="background:${ZONES[d.zone].color}"></i>${d.name}`;
+function subsOf(id) { return [...(M.subs[id] || []), ...((M.subsV && M.subsV[commBus][id]) || [])]; }
+function makeSubs(cp) {
+  const zc = ZONES[cp.def.zone].color;
+  return subsOf(cp.id).map(([t, x, y, z]) => css2d('slbl', `<div><b>${t}</b><i></i><em></em></div>`, new THREE.Vector3(x, y, z), cp.group, { '--c': zc }));
+}
+function applyBusVariant() {
+  if (ROOT) ROOT.traverse(o => { if (o.userData.variant) o.visible = !M.busVariants || o.userData.variant === commBus; });
+}
+function fwSetBus(nb) {
+  if (fw.bus === nb) return;
+  fw.bus = nb; Object.assign(fw, { trace: [], traceDirty: true, scope: null, scopeNote: '', frames: 0, bytes: 0, errFrames: 0, t: 0 });
+  updateScopeHead();
+}
+function setCommBus(b) {
+  if (!M.busVariants || (b !== 'pmbus' && b !== 'can') || b === commBus) return;
+  if (fw.running) { toast('FW 更新進行中，請等這一輪結束再切換'); return; }
+  commBus = b; try { localStorage.setItem('psu_commbus', b); } catch (e) {}
+  fwSetBus(b);
+  applyDefVariants();
+  for (const id in comps) {
+    const cp = comps[id];
+    if (cp.def.v) cp.label.element.innerHTML = lblHTML(cp.def);
+    if (M.subsV.pmbus[id] || M.subsV.can[id]) { cp.subs.forEach(o => o.removeFromParent()); cp.subs = makeSubs(cp); }
+  }
+  applyBusVariant();
+  ROOT.traverse(o => {   // the model number on the cover sticker
+    if (!o.isMesh || o.material.name !== 'sticker' || !o.material.map) return;
+    const t = makeSticker(M.sticker); t.flipY = o.material.map.flipY;
+    o.material.map.dispose(); o.material.map = t; o.material.needsUpdate = true;
+  });
+  if (comps.comm) flashes.comm = { color: new THREE.Color('#ffd166'), until: time + 1.8 };
+  applyLabels(); renderPanel();
+  if (!info.hidden && currentId) renderInfo(currentId);
+  else if (mode === 'explore' && comps.comm) { setCover(true); focusComp('comm'); }   // the parts are small: go and look at them
+  toast(b === 'can' ? '已換成 CAN bus 版：gold fingers 旁多了 CAN transceiver 和 termination（模型上閃黃色的地方）'
+    : '已換成 PMBus 版：gold fingers 旁只剩 ESD 保護和 series resistor（模型上閃黃色的地方）', 4200);
+}
+// [item, PMBus build, CAN bus build, parts to light up]
+const BUS_CMP = [
+  ['PSU 上的通訊零件', 'ESD TVS array、SDA / SCL series resistor；pull-up 在伺服器背板', 'CAN transceiver、common-mode choke、TVS、120 Ω split termination', 'comm'],
+  ['實體層', 'SDA、SCL 兩條 open-drain 單端線', 'CANH、CANL 差動對', 'comm connector'],
+  ['Secondary DSP 用的週邊', 'I²C / SMBus 週邊直接接 SDA / SCL', 'FDCAN 週邊的 TXD / RXD 接到 transceiver', 'dsp_sec'],
+  ['Gold fingers 訊號 pin', 'SDA、SCL、SMBAlert#、A0 / A1', 'CANH、CANL、slot ID', 'connector'],
+  ['拓撲', '一個 master（BMC）輪流詢問每台 PSU', 'Multi-master：每個 node 都能主動發送，靠 ID arbitration 決定先後', ''],
+  ['速度', '100 kHz / 400 kHz（PMBus 1.3 最高 1 MHz）', '125 k–1 Mbps；CAN FD 資料段 2–5 Mbps', ''],
+  ['距離 / 抗雜訊', '單端訊號，適合同一塊背板內短距離', '差動訊號抗雜訊好，可以接到 shelf / rack 之間', ''],
+  ['定址', 'Slot 的 A0 / A1 腳 → 7-bit address 0x58–0x5B', 'Slot ID → node ID，再編進每個 frame 的 CAN ID', 'connector'],
+  ['告警', 'SMBAlert# 拉低，BMC 再讀 STATUS_WORD', 'PSU 主動廣播 status / fault frame', ''],
+  ['錯誤檢查', 'PEC（CRC-8，選配）', 'CRC-15（CAN FD 用 CRC-17 / 21）、ACK、error counter，錯太多會 bus-off 自動離線', ''],
+  ['Command / message', 'PMBus 標準 command（READ_VOUT、STATUS_WORD…）+ MFR_ 自訂', '各家自訂 message，或 CANopen 類 profile', ''],
+  ['FW 更新', 'BMC 用 block write 把 image 傳給 secondary，再轉送', 'Host 用 bootloader frame 傳給 secondary，再轉送', 'dsp_sec'],
+  ['常見用途', 'CRPS 伺服器電源接 BMC', 'Power shelf、telecom / energy storage rectifier', ''],
+  ['TE 測試重點', 'Address 掃描、PEC、clock stretching、SMBAlert#、SDA / SCL rise time', 'Termination 電阻、bit timing、error frame、bus-off recovery', 'comm'],
+];
+let busCmpOpen = true;
+function busNoteHTML() {
+  const pm = commBus === 'pmbus';
+  return `<div class="busbox"><p class="chain-t">通訊介面版本</p>
+    <div class="scn"><button class="btn ${pm ? 'primary' : ''}" data-bus="pmbus">PMBus 版</button><button class="btn ${pm ? '' : 'primary'}" data-bus="can">CAN bus 版</button></div>
+    <p class="note">${pm ? 'PMBus 版：伺服器的 BMC 經 gold fingers 的 SDA / SCL 直接讀 secondary DSP，PSU 上只有 ESD 保護和 series resistor。'
+      : 'CAN bus 版：secondary DSP 的 FDCAN 經 CAN transceiver 變成 CANH / CANL 差動訊號，PSU 上多了 transceiver、common-mode choke、TVS 和 termination。'}
+      切換後，3D 模型、零件說明卡、FW 更新和測驗都會跟著換。</p>
+    <details class="bcmp" ${busCmpOpen ? 'open' : ''}><summary>PMBus vs CAN bus 差異對照</summary>
+    ${BUS_CMP.map(([k, a, b, ids]) => `<div class="bcr${ids ? ' hl' : ''}"${ids ? ` data-hl="${ids}"` : ''}><b>${k}${ids ? '<i>在模型上標示</i>' : ''}</b><p class="${pm ? 'now' : ''}"><em>PMBus</em><span>${a}</span></p><p class="${pm ? '' : 'now'}"><em>CAN</em><span>${b}</span></p></div>`).join('')}
+    </details></div>`;
+}
 MODEL_B.tests = 'dc52'; MODEL_D.tests = 'dc800'; // which TE bench set (TE_SETS) a model uses: test plan, fixture, instruments
 
 /* ================= MODEL STATE ================= */
@@ -2623,6 +2772,7 @@ function disposeRoot() {
 function buildFromGlb(gltf) {
   const src = gltf.scene.clone(true);
   src.updateMatrixWorld(true);
+  src.traverse(n => { const v = /^var__([a-z]+)$/.exec(n.name); if (v) n.traverse(o => { if (o.isMesh) o.userData.variant = v[1]; }); });
   coverGroup = null; fanBlades = null; fanBlades2 = null;
   const tex = {};
   if (M.pcb) tex.pcb_silk = makePcbTex(M.pcb);
@@ -2688,6 +2838,7 @@ function buildModel() {
   disposeRoot();
   ROOT = new THREE.Group(); scene.add(ROOT);
   comps = {}; relayLed = {}; leds = []; busLabel = null; cellCaps = null; socLeds = []; socLabel = null; rackLeds = {}; rackSlots = {};
+  applyDefVariants();
   DEFS = M.defs; DEF = Object.fromEntries(DEFS.map(d => [d.id, d]));
   STAGES = M.stages; STAGE_COLORS = M.stageColors; stageCol = STAGE_COLORS.map(c => new THREE.Color(c));
   const hq = wantGlb(M) && !!glbDone[M.key];
@@ -2701,10 +2852,10 @@ function buildModel() {
     let lp;
     if (cp.def.labelAt) lp = new THREE.Vector3(...cp.def.labelAt);
     else { const b = new THREE.Box3().setFromObject(cp.group); lp = new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y + 0.35, (b.min.z + b.max.z) / 2); }
-    cp.label = css2d('lbl', `<i style="background:${ZONES[cp.def.zone].color}"></i>${cp.def.name}`, lp, cp.group);
-    const zc = ZONES[cp.def.zone].color;
-    cp.subs = (M.subs[id] || []).map(([t, x, y, z]) => css2d('slbl', `<div><b>${t}</b><i></i><em></em></div>`, new THREE.Vector3(x, y, z), cp.group, { '--c': zc }));
+    cp.label = css2d('lbl', lblHTML(cp.def), lp, cp.group);
+    cp.subs = makeSubs(cp);
   }
+  applyBusVariant();
   pickables = Object.values(comps).flatMap(c => c.meshes);
 
   // zone overlay
@@ -3652,7 +3803,7 @@ function renderInfo(id) {
   const chain = d.stage != null ? `<div><p class="chain-t">在能量路徑中的位置</p><div class="chain">${STAGES.map((s, k) => `<span class="${k === d.stage ? 'on' : ''}" style="${k === d.stage ? `background:${STAGE_COLORS[k]}` : ''}">${s.name}</span>`).join('')}</div></div>` : '';
   info.innerHTML = `
     <div class="ih">${zonePill(d.zone)}<button class="x" id="infoClose" aria-label="關閉">×</button></div>
-    <div><h2>${d.name}</h2><p class="en">${d.zh ? d.zh + ' · ' : ''}${d.en}</p></div>
+    <div><h2>${d.name}</h2><p class="en">${d.zh ? d.zh + ' · ' : ''}${d.en}</p>${d.v && M.busVariants ? `<p class="vnote">${commBus === 'can' ? 'CAN bus' : 'PMBus'} 版的內容 · <button data-bus="${commBus === 'can' ? 'pmbus' : 'can'}">改看 ${commBus === 'can' ? 'PMBus' : 'CAN bus'} 版</button></p>` : ''}</div>
     <p class="desc">${d.desc}</p>
     <dl class="specs">${d.specs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
     <div class="tipbox"><b>現場小知識</b>${d.tip}</div>
@@ -3700,7 +3851,9 @@ const XREF = {
     'chassis': 'housing', 'front panel': 'housing', 'handle': 'housing', 'latch': 'housing', 'LED': 'housing',
     'standby': 'sb', 'standby power': 'sb', 'standby transformer': 'sb', 'Vsb': 'sb', '12 Vsb': 'sb', 'bias supply': 'sb', 'flyback': 'sb',
   },
-  crps12: { 'totem-pole PFC': '' },   // this model's PFC is the classic boost; it names totem-pole only as the newer design
+  crps12: { 'totem-pole PFC': '',
+    'CAN transceiver': 'comm', 'transceiver': 'comm', 'termination': 'comm', 'split termination': 'comm', 'TVS': 'comm', 'ESD TVS array': 'comm', 'series resistor': 'comm',
+    'FDCAN': 'dsp_sec', 'gold-finger': 'connector', 'SDA': 'connector', 'SCL': 'connector', 'CANH': 'connector', 'CANL': 'connector' },   // this model's PFC is the classic boost; it names totem-pole only as the newer design
   dc800: {
     '800 V 輸入': '@dcin',
     'fuse': 'dc_fuse',
@@ -3788,11 +3941,13 @@ function xrefShow(t, hover) {
   xHL = { ...t, set: new Set(t.ids), hover, until: hover ? Infinity : time + 6 };
   info.querySelectorAll('.xref').forEach(e => e.classList.toggle('on', xrefList[+e.dataset.x].key === t.key));
   if (t.zone) xrefZoneOverlay(t.zone);
+  panelBody.querySelectorAll('.bcr[data-hl]').forEach(e => e.classList.toggle('on', e.dataset.hl === t.key));
 }
 function xrefClear() {
   if (!xHL) return;
   if (xHL.zone) xrefZoneOverlay(null);
   xHL = null; info.querySelectorAll('.xref.on').forEach(e => e.classList.remove('on'));
+  panelBody.querySelectorAll('.bcr.on').forEach(e => e.classList.remove('on'));
 }
 // is the middle of these parts on screen and clear of the panels?
 function xrefInView(ids) {
@@ -3805,8 +3960,8 @@ function xrefInView(ids) {
     const q = e.getBoundingClientRect(); return x > q.left - 40 && x < q.right + 40 && y > q.top - 30 && y < q.bottom + 30;
   });
 }
-function xrefTap(el) {
-  const t = xrefList[+el.dataset.x];
+function xrefTap(el) { xrefGo(xrefList[+el.dataset.x]); }
+function xrefGo(t) {
   if (xHL && !xHL.hover && xHL.key === t.key && !t.zone && t.ids.length === 1) { selectComp(t.ids[0]); return; }   // second tap: open its card
   xrefShow(t, false);
   if (!t.ids.every(id => id === 'housing' || id === 'frame')) setCover(true);
@@ -3825,6 +3980,7 @@ info.addEventListener('pointerout', e => {
 });
 info.addEventListener('click', e => {
   if (e.target.closest('.xref')) xrefTap(e.target.closest('.xref'));
+  else if (e.target.closest('[data-bus]')) setCommBus(e.target.closest('[data-bus]').dataset.bus);
   else if (e.target.closest('#infoClose')) closeInfo();
   else if (e.target.closest('#infoLink')) { loadModel(e.target.closest('#infoLink').dataset.link); toast(`已切換到 ${$('#modelSel').selectedOptions[0].textContent}，用上方的機種選單可以回到 rack`); }
   else if (e.target.closest('#prevC') || e.target.closest('#nextC')) {
@@ -3974,7 +4130,12 @@ function fmtT(t) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
+panelBody.addEventListener('toggle', e => { if (e.target.classList.contains('bcmp')) busCmpOpen = e.target.open; }, true);
 panelBody.addEventListener('click', e => {
+  const bb = e.target.closest('[data-bus]');
+  if (bb) { setCommBus(bb.dataset.bus); return; }
+  const row = e.target.closest('.bcr[data-hl]');
+  if (row) { const ids = row.dataset.hl.split(' ').filter(id => DEF[id]); if (ids.length) xrefGo({ key: row.dataset.hl, ids, zone: null }); return; }
   if (mode === 'test') {
     const tb = e.target.closest('[data-test]'); if (tb) { teSelect(tb.dataset.test); return; }
     const cb = e.target.closest('[data-cat]'); if (cb) { tst.cat = cb.dataset.cat; tst.part = null; renderPanel(); panelBody.scrollTop = 0; return; }
@@ -4021,8 +4182,8 @@ panelBody.addEventListener('click', e => {
     case 'busCan': case 'busPm': {
       const nb = t.id === 'busPm' ? 'pmbus' : 'can';
       if (fw.running) { toast('更新進行中，請等這一輪結束再切換'); break; }
-      if (fw.bus !== nb) { fw.bus = nb; Object.assign(fw, { trace: [], traceDirty: true, scope: null, scopeNote: '', frames: 0, bytes: 0, errFrames: 0, t: 0 }); }
-      updateScopeHead(); renderPanel(); break;
+      if (M.busVariants) { setCommBus(nb); break; }
+      fwSetBus(nb); renderPanel(); break;
     }
     case 'fwReset':
       fw.targets.forEach(t => { t.ver = M.fw.targets.find(o => o.id === t.id).ver; t.state = 'idle'; t.progress = 0; });
@@ -4129,7 +4290,7 @@ function updateSimUI(force) {
 /* ---------- quiz ---------- */
 const quiz = { list: [], i: 0, score: 0, correct: 0, streak: 0, state: 'ask', last: null };
 function startQuiz() {
-  const pool = M.questions.slice().sort(() => Math.random() - 0.5);
+  const pool = M.questions.filter(q => !q.bus || q.bus === commBus).sort(() => Math.random() - 0.5);
   Object.assign(quiz, { list: pool.slice(0, 8), i: 0, score: 0, correct: 0, streak: 0, state: 'ask', last: null });
   selIds = new Set(); renderPanel();
 }
@@ -6980,6 +7141,7 @@ function loadModel(key, { fromIntro = false } = {}) {
   $('#tZones').textContent = M.zoneBtn;
   try { if (location.hash !== '#' + M.key) history.replaceState(null, '', '#' + M.key); } catch (e) {}
   resetSim();
+  if (M.busVariants && !fw.running) fwSetBus(commBus);
   $('#testTab').hidden = !M.tests;
   $('.tabs [data-mode="fw"]').hidden = !M.fw;
   if (M.tests && wantGlb(M)) fetchGlb(TE_SETS[M.tests].bench);   // swapped in when it arrives

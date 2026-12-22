@@ -161,9 +161,26 @@ P.ic(11.55, -3.21, 0.4, 0.3, 0.06, 'soic', 4, '', y=Y0 + 0.55, facing='+z')
 for i in range(6):
     P.smd(10.15 + i * 0.18, -3.21, 'cr'[i % 2], y=Y0 + 0.42, facing='+z')
 C.decal('SEC CTRL', 0.7, 0.14, (11.55, Y0 + 1.45, -3.2085), normal='+z', color='#e6efe8', name='silk')
-P.ic(12.6, -2.2, 0.4, 0.5, 0.1, 'soic', 4, 'CAN')
-P.smd_rows(12.6, -1.7, 2, 1, kinds='cr')
 log('control')
+
+# Communication interface between the gold fingers and the secondary DSP. The same board is sold as a
+# PMBus model and a CAN bus model; both builds sit here under var__pmbus / var__can and the page shows one.
+C.part('comm')
+with C.under(C.sub('var__can')):
+    P.ic(12.6, -2.2, 0.4, 0.5, 0.1, 'soic', 4, 'CAN')                       # transceiver: TXD / RXD <-> CANH / CANL
+    P.smd(12.6, -2.52, 'c')                                                  # its decoupling cap
+    P.ic(12.6, -1.65, 0.32, 0.26, 0.2, 'soic', 2, 'CMC', key='can_cmc')      # common-mode choke on CANH / CANL
+    P.ic(12.6, -1.33, 0.16, 0.2, 0.07, 'sot', 1, '', key='can_tvs')          # TVS diode pair on CANH / CANL
+    for x, k in ((12.4, 'r'), (12.6, 'r'), (12.8, 'c')):                    # split termination: 2 x 60 ohm + cap
+        P.smd(x, -1.1, k)
+    C.decal('CAN I/F   RT 120Ω', 0.66, 0.09, (12.6, Y0 + 0.002, -2.78), normal='y', color='#e6efe8', name='silk')
+with C.under(C.sub('var__pmbus')):
+    P.ic(12.6, -2.2, 0.22, 0.28, 0.07, 'sot', 1, '', key='pm_esd')           # ESD TVS array on SDA / SCL / SMBAlert#
+    for z, k in ((-1.75, 'r'), (-1.45, 'r'), (-1.15, 'c')):                 # SDA / SCL series R, A0 / A1 filter R + C
+        for x in (12.5, 12.7):
+            P.smd(x, z, k)
+    C.decal('PMBus I/F', 0.46, 0.09, (12.6, Y0 + 0.002, -2.78), normal='y', color='#e6efe8', name='silk')
+log('comm')
 
 # ---------------------------------------------------------------- prints, save, render, export
 C.finish_decals(KEY)
@@ -191,6 +208,9 @@ for k in sorted(st, key=lambda k: -st[k]):
 if 'norender' not in ARGS:
     cover = bpy.data.objects['cover']
     cover_objs = [o for o in bpy.data.objects if o.parent == cover]
+    pm_objs = [o for o in bpy.data.objects['var__pmbus'].children_recursive]   # renders show the CAN build
+    for o in pm_objs:
+        o.hide_render = True
     which = [a.split('=')[1] for a in ARGS if a.startswith('only=')]
     for name, cam in cams.items():
         if which and name not in which[0].split(','):
@@ -200,7 +220,7 @@ if 'norender' not in ARGS:
             o.hide_render = hide
         C.render(cam, os.path.join(HERE, 'renders', '%s_%s.jpg' % (KEY, name)), 1600, 900)
         log('render', name)
-    for o in cover_objs:
+    for o in cover_objs + pm_objs:
         o.hide_render = False
 
 if 'noexport' not in ARGS:
